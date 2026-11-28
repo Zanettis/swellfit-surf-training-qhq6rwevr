@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from '@/hooks/use-toast'
 import { cloneSession } from '@/data/sessions'
-import type { CoachSession, DayId, SurfSubMode } from '@/data/player-types'
+import {
+  WEEKLY_SLOT_ORDER,
+  type CoachSession,
+  type DayId,
+  type SurfSubMode,
+} from '@/data/player-types'
 import { buildWeeklySession, pickTodaySlot, pickSurfSubMode } from '@/data/weekly-plan'
 import type { SlotId } from '@/data/slot-id'
 import { CoachHeader } from '@/components/coach/CoachHeader'
@@ -92,6 +97,11 @@ export default function Coach() {
   const contentKey = `${slotId}-${settings.time}-${settings.equipment}-${settings.joints.join(',')}-${coachState.lastUpdated}`
 
   const completedToday = streak.lastCompleted === new Date().toISOString().slice(0, 10)
+
+  // Header pill = the same weekly completion the This Week bar shows: S1..S4
+  // slots completed this cycle (derived from coachState, not the separate
+  // streak counter, which is never restored after sign-out).
+  const weeklyDone = WEEKLY_SLOT_ORDER.filter((d) => coachState.weeklyFocusCounts[d] > 0).length
 
   const startPlayer = useCallback(
     (exerciseIndex: number) => {
@@ -199,7 +209,7 @@ export default function Coach() {
   return (
     <div className="flex flex-1 flex-col gap-8 px-5 pb-8 pt-6">
       <CoachHeader
-        weekly={streak.weekly}
+        weekly={weeklyDone}
         weeklyGoal={streak.weeklyGoal}
         week={coachState.currentWeekNumber}
         daysLeft={daysLeftOf(coachState.currentWeekNumber)}
