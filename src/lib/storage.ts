@@ -10,6 +10,7 @@
 //                     feel, joint). RLS: anon can read/write own device_id.
 
 import { supabase } from '@/lib/supabase/client'
+import { coerceCloudCoachState, persistCoachStateToCloud } from '@/lib/coach-cloud'
 import { DEFAULT_SETTINGS } from '@/data/sessions'
 import {
   MAX_COACH_LEVEL,
@@ -327,6 +328,8 @@ export interface CoachState {
   /** ISO date the last workout was completed. */
   lastCompleted: string | null
   lastUpdated: string
+  /** ISO timestamp of the last save — orders the local copy against the cloud copy. */
+  savedAt?: string
 }
 
 export const DEFAULT_COACH_STATE: CoachState = {
@@ -365,11 +368,41 @@ export function loadCoachState(): CoachState {
   }
 }
 
+/**
+ * Save the coach state locally AND mirror it to the user's cloud metadata, so
+ * a sign-out / sign-in (or another device) restores the same week and marks.
+ */
 function saveCoachState(state: CoachState): void {
+  const stamped: CoachState = { ...state, savedAt: new Date().toISOString() }
   try {
-    localStorage.setItem(KEY_COACH, JSON.stringify(state))
+    localStorage.setItem(KEY_COACH, JSON.stringify(stamped))
   } catch {
     /* storage unavailable — coach state just doesn't persist locally */
+  }
+  persistCoachStateToCloud(stamped)
+}
+
+const stampOf = (s: CoachState): number => {
+  const t = Date.parse(s.savedAt ?? s.lastUpdated)
+  return Number.isNaN(t) ? 0 : t
+}
+
+/**
+ * Adopt the coach state stored in the signed-in user's metadata (`raw` is
+ * `user_metadata.coachState`) when it is valid and not older than the local
+ * copy, or when this device has no local copy. Synchronous and local-only: it
+ * never calls the network, so it is safe inside the auth state callback. Silent
+ * when the metadata is missing or malformed.
+ */
+export function applyCloudCoachState(raw: unknown): void {
+  const cloud = coerceCloudCoachState(raw)
+  if (!cloud) return
+  try {
+    if (localStorage.getItem(KEY_COACH) !== null && stampOf(cloud) < stampOf(loadCoachState()))
+      return
+    localStorage.setItem(KEY_COACH, JSON.stringify(cloud))
+  } catch {
+    /* storage unavailable — nothing to adopt into */
   }
 }
 

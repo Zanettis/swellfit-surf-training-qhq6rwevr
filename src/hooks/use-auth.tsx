@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase/client'
+import { applyCloudCoachState } from '@/lib/storage'
 
 interface AuthContextType {
   user: User | null
@@ -50,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      // Restore the coach state from the account's metadata (sync, local-only).
+      if (nextSession?.user) applyCloudCoachState(nextSession.user.user_metadata?.coachState)
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
       setLoading(false)
@@ -84,7 +87,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    return { error: error ? readableAuthError(error) : null }
+    if (error) return { error: readableAuthError(error) }
+    // Fresh user record: the JWT's metadata can be older than the last save.
+    const { data } = await supabase.auth.getUser()
+    applyCloudCoachState(data.user?.user_metadata?.coachState)
+    return { error: null }
   }
 
   const signOut = async () => {
