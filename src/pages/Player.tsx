@@ -20,7 +20,7 @@ import { PlayerStage } from '@/components/player/PlayerStage'
 import { RestOverlay } from '@/components/player/RestOverlay'
 import { RepLogSheet } from '@/components/player/RepLogSheet'
 import { useWorkoutEngine } from '@/hooks/use-workout-engine'
-import { useRepLogging } from '@/hooks/use-rep-logging'
+import { useRepLogging, type SessionRepLogs } from '@/hooks/use-rep-logging'
 import { loadRepHistory, type RepLogEntry } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import type { CoachSession, PhaseName } from '@/data/player-types'
@@ -31,7 +31,12 @@ interface PlayerProps {
   /** Which exercise (0-based) the session should open on. */
   startIndex?: number
   onExit: () => void
-  onComplete: (summary: { elapsedSeconds: number; exerciseCount: number }) => void
+  onComplete: (summary: {
+    elapsedSeconds: number
+    exerciseCount: number
+    /** Reps logged THIS session, in memory — the history row's volume source. */
+    sessionRepLogs: SessionRepLogs
+  }) => void
 }
 
 function formatClock(totalSeconds: number): string {
@@ -68,6 +73,7 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
         onComplete({
           elapsedSeconds: engineRef.current?.elapsedSeconds ?? 0,
           exerciseCount: session?.exercises.length ?? 0,
+          sessionRepLogs: repLogRef.current?.takeSessionLogs() ?? [],
         })
       },
     },
@@ -75,15 +81,17 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
   const engineRef = useRef(engine)
   engineRef.current = engine
 
-  // Alias AFTER the early-return guard below, for the stage JSX.
-  const current = engine.current
-
   // Rep-set logging: pause the engine while the sheet is up, persist the
   // confirmed reps, resume the count-up where it was on cancel.
   const repLog = useRepLogging({
     pause: engine.pause,
     resume: engine.resume,
   })
+  const repLogRef = useRef(repLog)
+  repLogRef.current = repLog
+
+  // Alias AFTER the early-return guard below, for the stage JSX.
+  const current = engine.current
 
   // Last logged value for THIS exercise + set, for the sheet's comparison hint.
   // Memoized: the count-up re-renders ~10x/s and this reads localStorage.

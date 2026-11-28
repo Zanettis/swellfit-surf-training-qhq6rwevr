@@ -11,6 +11,7 @@
 
 import { supabase } from '@/lib/supabase/client'
 import { coerceCloudCoachState, persistCoachStateToCloud } from '@/lib/coach-cloud'
+import { coerceCloudRepHistory, persistRepHistoryToCloud } from '@/lib/rep-cloud'
 import { DEFAULT_SETTINGS } from '@/data/sessions'
 import {
   MAX_COACH_LEVEL,
@@ -227,7 +228,8 @@ function readRepLogs(): RepLogEntry[] {
     const raw = localStorage.getItem(KEY_REPS)
     if (!raw) return []
     const parsed = JSON.parse(raw) as unknown
-    return Array.isArray(parsed) ? (parsed as RepLogEntry[]) : []
+    const entries = coerceCloudRepHistory(parsed)
+    return entries ?? []
   } catch {
     return []
   }
@@ -284,9 +286,41 @@ export function recordRepLog(entry: {
   try {
     localStorage.setItem(KEY_REPS, JSON.stringify(next))
   } catch {
-    /* storage unavailable — history just doesn't persist */
+    /* storage unavailable — history just doesn't persist locally */
   }
+  // Mirror to the account's metadata, so a sign-out (which wipes the local
+  // copy) or another device still restores the rep progression.
+  persistRepHistoryToCloud(next)
   return previous
+}
+
+/**
+ * Adopt the rep history stored in the signed-in user's metadata (`raw` is
+ * `user_metadata.repHistory`) when the cloud copy is NEWER than the local one.
+ * Orders the two copies by the newest entry's date (the entries themselves
+ * carry no per-save timestamp), and on a tie keeps whichever has MORE entries —
+ * a longer history is the richer one. Synchronous and local-only: it never
+ * calls the network, so it is safe inside the auth state callback. Silent when
+ * the metadata is missing or malformed.
+ */
+export function applyCloudRepHistory(raw: unknown): void {
+  const cloud = coerceCloudRepHistory(raw)
+  if (!cloud || cloud.length === 0) return
+  const newest = (logs: RepLogEntry[]): string =>
+    logs.reduce((max, e) => (e.date > max ? e.date : max), '')
+  const cloudStamp = newest(cloud)
+  const local = readRepLogs()
+  const localStamp = newest(local)
+  // When the local copy is from a strictly newer day, keep it — it holds sets
+  // the cloud save (fire-and-forget) never saw.
+  if (localStamp > cloudStamp) return
+  // Same day (the common case): the copy with more logged sets wins.
+  if (localStamp === cloudStamp && local.length > cloud.length) return
+  try {
+    localStorage.setItem(KEY_REPS, JSON.stringify(cloud))
+  } catch {
+    /* storage unavailable — nothing to adopt into */
+  }
 }
 
 // ── Coach state (the weekly cycle's brain) ───────────────────────────────────
@@ -416,10 +450,18 @@ export interface WorkoutHistoryEntry {
   durationSeconds: number
   /** Total reps logged across the session's Main block (0 when none). */
   volume: number
+  /** The check-in pill: null when the user saved without rating. */
   feel?: FeelOption | null
   /** Every joint flagged at check-in, stored comma-joined in the DB's single
    * text column ('shoulder,lower_back') — no schema change needed. */
-  joints?: JointCheck[]
+  joints?: JointCheck[] | null
+  /**
+   * The rep logs captured DURING this session, in memory. When present,
+   * recordWorkoutHistory derives `volume` from them instead of re-reading
+   * localStorage (which a sign-out + cloud restore between the workout and
+   * the check-in can wipe, zeroing the row).
+   */
+  sessionRepLogs?: RepLogEntry[]
 }
 
 /**
@@ -521,6 +563,21 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
  */
 export async function recordWorkoutHistory(entry: WorkoutHistoryEntry): Promise<boolean> {
   const state = loadCoachState()
+
+  // Volume from THE SESSION'S OWN rep logs, taken first so a wiped/restored
+  // localStorage between the workout and this call can never zero it out.
+  // Falls back to today's whole log when the caller passes no per-session list.
+  const sessionVolume = (() => {
+    if (entry.sessionRepLogs) {
+      return entry.sessionRepLogs
+        .filter((log) => log.date === entry.date)
+        .reduce((sum, log) => sum + log.reps, 0)
+    }
+    return loadAllRepHistory()
+      .filter((log) => log.date === entry.date)
+      .reduce((sum, log) => sum + log.reps, 0)
+  })()
+  entry = { ...entry, volume: sessionVolume > 0 ? sessionVolume : entry.volume }
 
   state.lastCompleted = entry.date
 

@@ -23,7 +23,6 @@ import {
   clearPersistentJointCare,
   coachJointSettings,
   currentStreak,
-  loadAllRepHistory,
   loadCoachState,
   loadSettings,
   recordCheckIn,
@@ -46,6 +45,8 @@ interface Summary {
   elapsedSeconds: number
   exerciseCount: number
   slotId: SlotId
+  /** Reps logged THIS session, in memory — the history row's volume source. */
+  sessionRepLogs: import('@/hooks/use-rep-logging').SessionRepLogs
 }
 
 export default function Coach() {
@@ -117,21 +118,16 @@ export default function Coach() {
   const handlePlayerExit = useCallback(() => setScreen('coach'), [])
 
   const handlePlayerComplete = useCallback(
-    (s: { elapsedSeconds: number; exerciseCount: number }) => {
+    (s: {
+      elapsedSeconds: number
+      exerciseCount: number
+      sessionRepLogs: import('@/hooks/use-rep-logging').SessionRepLogs
+    }) => {
       setSummary({ ...s, slotId: activeSlotId ?? slotId })
       setScreen('checkin')
     },
     [activeSlotId, slotId],
   )
-
-  // Total reps logged in TODAY's Main-Conditioning sets — the history row's
-  // volume (0 when nothing was logged, e.g. a decompression-only surf routine).
-  const todaysVolume = useCallback((): number => {
-    const today = new Date().toISOString().slice(0, 10)
-    return loadAllRepHistory()
-      .filter((log) => log.date === today)
-      .reduce((sum, log) => sum + log.reps, 0)
-  }, [])
 
   const handleCheckInDone = useCallback(
     (result: CheckInResult) => {
@@ -155,9 +151,12 @@ export default function Coach() {
         date: new Date().toISOString().slice(0, 10),
         slotId: slotIdForHistory,
         durationSeconds: summary?.elapsedSeconds ?? 0,
-        volume: todaysVolume(),
+        volume: (summary?.sessionRepLogs ?? []).reduce((sum, log) => sum + log.reps, 0),
         feel: result.feel,
         joints: result.joints,
+        // In-memory logs of THIS session: the authoritative volume source, so a
+        // localStorage wipe between the workout and the check-in cannot zero it.
+        sessionRepLogs: summary?.sessionRepLogs,
       })
         .then((persisted) => {
           if (!persisted) {
@@ -179,7 +178,7 @@ export default function Coach() {
       setActiveSession(null)
       setSummary(null)
     },
-    [activeSlotId, slotId, summary, todaysVolume],
+    [activeSlotId, slotId, summary],
   )
 
   if (screen === 'player' && activeSession) {
