@@ -116,17 +116,13 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
     eng.completeSet()
   }, [engineRef, repLog])
 
-  // Confirmed reps END the set (engine.advance → rest), so the sheet never
-  // covers a block that already finished; the feedback pill shows on rest.
+  // Confirmed reps END the set: completeSet → advance. On the last set of the
+  // last exercise the engine itself moves to phase 'done' (→ onFinish/check-in),
+  // so no special case is needed here.
   const handleRepLogConfirm = useCallback(
     (reps: number) => {
-      const eng = engineRef.current
-      const ex = eng.current
-      const wasLastBlock =
-        !ex || (eng.setNumber >= ex.sets && eng.exerciseIndex >= eng.exerciseCount - 1)
       repLog.confirmReps(reps)
-      if (!wasLastBlock) eng.completeSet()
-      else repLog.dismissFeedback()
+      engineRef.current.completeSet()
     },
     [engineRef, repLog],
   )
