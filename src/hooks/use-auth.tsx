@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase/client'
-import { applyCloudCoachState, applyCloudRepHistory, claimAnonymousHistory } from '@/lib/storage'
+import { claimAnonymousHistory } from '@/lib/storage'
+import { hydrateServerRepLogs, hydrateServerState } from '@/lib/server-state'
+import { replayPendingOps } from '@/lib/pending-ops'
 
 interface AuthContextType {
   user: User | null
@@ -54,22 +56,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      // Restore the coach state and the rep history from the account's
-      // metadata (sync, local-only).
+      // SERVER-FIRST hydrate: user_state + rep_logs are the source of truth
+      // (persistence refoundation). The metadata mirrors are retired. When the
+      // user_state row is missing and the local cache is newer (first login
+      // after the migration), hydrateServerState seeds the server from it.
+      // Fire-and-forget keeps the auth callback synchronous.
       if (nextSession?.user) {
-        applyCloudCoachState(nextSession.user.user_metadata?.coachState)
-        applyCloudRepHistory(nextSession.user.user_metadata?.repHistory)
-        // Adopt this browser's (and the account's remembered) anonymous rows
-        // on EVERY sign-in path — password sign-in, lazy sign-up in the
-        // funnel, the emailed confirmation link and session restores. The
-        // explicit calls in Auth/Onboarding stay; this one is the safety net
-        // that makes re-login claims unconditionally run. Fire-and-forget
-        // keeps the callback synchronous.
         const uid = nextSession.user.id
-        if (claimedForRef.current !== uid) {
-          claimedForRef.current = uid
-          void claimAnonymousHistory()
-        }
+        void hydrateServerState(uid).then(() => hydrateServerRepLogs(uid))
+        // Replay writes that were queued while offline — after the claim has
+        // run, so replayed rows are attributed to the account, not the device.
+        void claimAnonymousHistory().then(() => replayPendingOps())
       }
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
@@ -106,10 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) return { error: readableAuthError(error) }
-    // Fresh user record: the JWT's metadata can be older than the last save.
-    const { data } = await supabase.auth.getUser()
-    applyCloudCoachState(data.user?.user_metadata?.coachState)
-    applyCloudRepHistory(data.user?.user_metadata?.repHistory)
+    // Hydration + claim + replay run in the SIGNED_IN handler above (the
+    // single server-first path — the metadata mirror it replaced is retired).
     return { error: null }
   }
 

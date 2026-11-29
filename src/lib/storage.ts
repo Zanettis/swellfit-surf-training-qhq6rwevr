@@ -11,8 +11,10 @@
 
 import { supabase } from '@/lib/supabase/client'
 import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
-import { coerceCloudCoachState, persistCoachStateToCloud } from '@/lib/coach-cloud'
-import { coerceCloudRepHistory, persistRepHistoryToCloud } from '@/lib/rep-cloud'
+import { coerceCloudCoachState } from '@/lib/coach-cloud'
+import { coerceCloudRepHistory } from '@/lib/rep-cloud'
+import { writeLocalCoachState, writeLocalRepLogs, writeUserState } from '@/lib/server-state'
+import { enqueue, readQueue, type PendingOp } from '@/lib/pending-ops'
 import { DEFAULT_SETTINGS } from '@/data/sessions'
 import {
   MAX_COACH_LEVEL,
@@ -111,19 +113,9 @@ async function claimDeviceHistory(deviceId: string): Promise<number> {
  * cleared (new browser id) — the account still knows the old device.
  */
 function rememberDeviceIdInAccount(existingIds: string[], deviceId: string): void {
-  try {
-    // Current browser's id first, then the ids the account already knows — the
-    // next claim hits this browser before any older device the account used.
-    const ids = [deviceId, ...existingIds.filter((id) => id !== deviceId)]
-    const unchanged =
-      existingIds.length === ids.length && ids.every((id, i) => id === existingIds[i])
-    if (unchanged) return
-    void supabase.auth.updateUser({ data: { deviceIds: ids } as never }).then(({ error }) => {
-      if (error) console.error('[SwellFit] device id save failed:', error.message)
-    })
-  } catch (err) {
-    console.error('[SwellFit] device id save threw:', err)
-  }
+  // RETIRED (persistence refoundation): user_metadata.deviceIds is no longer
+  // written. The device_id itself survives the sign-out wipe in localStorage,
+  // which is the durable piece — the claim path keeps using it directly.
 }
 
 /**
@@ -366,15 +358,43 @@ export function recordRepLog(entry: {
   const previous =
     logs.find((e) => e.exerciseId === entry.exerciseId && e.setIndex === entry.setIndex) ?? null
   const next: RepLogEntry[] = [{ date: todayKey(), ...entry }, ...logs].slice(0, MAX_REP_LOGS)
-  try {
-    localStorage.setItem(KEY_REPS, JSON.stringify(next))
-  } catch {
-    /* storage unavailable — history just doesn't persist locally */
-  }
-  // Mirror to the account's metadata, so a sign-out (which wipes the local
-  // copy) or another device still restores the rep progression.
-  persistRepHistoryToCloud(next)
+  // Cache-aside: the local copy is written FIRST for instant UI feedback, and
+  // the authoritative copy goes to rep_logs on the server. When that write
+  // fails (offline / no session), the op is queued and replays on reconnect —
+  // never lost, never silently dropped.
+  writeLocalRepLogs(next)
+  void sendRepLog({ date: todayKey(), ...entry }).then((ok) => {
+    if (!ok) enqueue({ kind: 'rep_log', entry: { date: todayKey(), ...entry } })
+  })
   return previous
+}
+
+/**
+ * Insert one rep_logs row. Resolves false on failure (caller queues the op).
+ * RLS scopes the row to user_id = auth.uid() when signed in; rows written
+ * while logged out carry device_id only, so the claim RPC can adopt them.
+ */
+async function sendRepLog(entry: RepLogEntry): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const user_id = data.session?.user?.id ?? null
+    const { error } = await supabase.from('rep_logs').insert({
+      user_id,
+      device_id: getDeviceId(),
+      session_date: entry.date,
+      exercise_id: entry.exerciseId,
+      set_index: entry.setIndex,
+      reps: entry.reps,
+    } as never)
+    if (error) {
+      console.error('[SwellFit] rep_log insert failed:', error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.error('[SwellFit] rep_log insert threw:', err)
+    return false
+  }
 }
 
 /**
@@ -386,26 +406,10 @@ export function recordRepLog(entry: {
  * calls the network, so it is safe inside the auth state callback. Silent when
  * the metadata is missing or malformed.
  */
-export function applyCloudRepHistory(raw: unknown): void {
-  const cloud = coerceCloudRepHistory(raw)
-  if (!cloud || cloud.length === 0) return
-  const newest = (logs: RepLogEntry[]): string =>
-    logs.reduce((max, e) => (e.date > max ? e.date : max), '')
-  const cloudStamp = newest(cloud)
-  const local = readRepLogs()
-  const localStamp = newest(local)
-  // When the local copy is from a strictly newer day, keep it — it holds sets
-  // the cloud save (fire-and-forget) never saw.
-  if (localStamp > cloudStamp) return
-  // Same day (the common case): the copy with more logged sets wins.
-  if (localStamp === cloudStamp && local.length > cloud.length) return
-  try {
-    localStorage.setItem(KEY_REPS, JSON.stringify(cloud))
-  } catch {
-    /* storage unavailable — nothing to adopt into */
-  }
+export function applyCloudRepHistory(_raw: unknown): void {
+  // RETIRED (persistence refoundation): the metadata mirror is gone — rep
+  // history hydrates from the rep_logs TABLE via hydrateServerRepLogs().
 }
-
 // ── Coach state (the weekly cycle's brain) ───────────────────────────────────
 // Key `swellfit:coach-state`. Mirrored to Supabase through workout_history —
 // the history rows ARE the durable record; CoachState is the fast local copy.
@@ -491,17 +495,10 @@ export function loadCoachState(): CoachState {
  */
 export function saveCoachState(state: CoachState): void {
   const stamped: CoachState = { ...state, savedAt: new Date().toISOString() }
-  try {
-    localStorage.setItem(KEY_COACH, JSON.stringify(stamped))
-  } catch {
-    /* storage unavailable — coach state just doesn't persist locally */
-  }
-  persistCoachStateToCloud(stamped)
-}
-
-const stampOf = (s: CoachState): number => {
-  const t = Date.parse(s.savedAt ?? s.lastUpdated)
-  return Number.isNaN(t) ? 0 : t
+  // Cache-aside: the local copy updates first for instant UI feedback, then
+  // the authoritative copy upserts into user_state (source of truth).
+  writeLocalCoachState(stamped)
+  void writeUserState(stamped)
 }
 
 /**
@@ -511,16 +508,9 @@ const stampOf = (s: CoachState): number => {
  * never calls the network, so it is safe inside the auth state callback. Silent
  * when the metadata is missing or malformed.
  */
-export function applyCloudCoachState(raw: unknown): void {
-  const cloud = coerceCloudCoachState(raw)
-  if (!cloud) return
-  try {
-    if (localStorage.getItem(KEY_COACH) !== null && stampOf(cloud) < stampOf(loadCoachState()))
-      return
-    localStorage.setItem(KEY_COACH, JSON.stringify(cloud))
-  } catch {
-    /* storage unavailable — nothing to adopt into */
-  }
+export function applyCloudCoachState(_raw: unknown): void {
+  // RETIRED (persistence refoundation): the metadata mirror is gone — coach
+  // state hydrates from the user_state TABLE via hydrateServerState().
 }
 
 // ── Workout history (Supabase write-through, localStorage fallback) ─────────
@@ -598,8 +588,12 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
       .eq('user_id', user_id)
       .order('created_at', { ascending: false })
       .limit(limit)
-    if (!error && data && data.length > 0) {
-      return (
+    if (error) {
+      console.error('[SwellFit] workout_history read failed:', error.message)
+      return queuedHistory()
+    }
+    return [
+      ...(
         data as Array<{
           date: string
           day_id: string | null
@@ -615,19 +609,30 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
         volume: row.volume,
         feel: (row.feel as FeelOption | null) ?? null,
         joints: row.joint ? (row.joint.split(',') as JointCheck[]) : [],
-      }))
-    }
+      })),
+      // Queued (offline) sessions stay VISIBLE even when the server answers —
+      // they are owed to the server and replay on reconnect, never lost.
+      ...queuedHistory(),
+    ]
   } catch {
-    /* fall through to the offline mirror */
+    return queuedHistory()
   }
-  try {
-    const raw = localStorage.getItem(KEY_COACH)
-    if (!raw) return []
-    const parsed = JSON.parse(raw) as { offlineHistory?: WorkoutHistoryEntry[] }
-    return parsed.offlineHistory ?? []
-  } catch {
-    return []
-  }
+}
+
+/**
+ * The history rows still queued for the server (offline sessions). Newest
+ * first, so "Last time" and the progression summary see them immediately.
+ */
+function queuedHistory(): WorkoutHistoryEntry[] {
+  return readQueue()
+    .filter((op): op is Extract<PendingOp, { kind: 'history' }> => op.kind === 'history')
+    .map((op) => op.entry)
+    .slice(0, MAX_HISTORY)
+}
+
+/** Whether anything is waiting in the pending-ops queue (debug/UI hint). */
+export function hasPendingOps(): boolean {
+  return readQueue().length > 0
 }
 
 /**
@@ -686,24 +691,12 @@ export async function recordWorkoutHistory(entry: WorkoutHistoryEntry): Promise<
     applyCheckInToCoachState(state, entry.feel ?? null, entry.joints ?? null)
   }
 
-  // Write-through to Supabase; keep an offline mirror when the write fails.
+  // Write-through to Supabase; queue the row when the write fails so the
+  // pending-ops replay picks it up on reconnect. The coach state itself was
+  // already saved (saveCoachState → user_state) above — the queue only owes
+  // the history row.
   const ok = await insertHistoryRow(entry)
-  if (!ok) {
-    try {
-      const raw = localStorage.getItem(KEY_COACH)
-      const parsed = raw ? (JSON.parse(raw) as { offlineHistory?: WorkoutHistoryEntry[] }) : {}
-      const offline: WorkoutHistoryEntry[] = [entry, ...(parsed.offlineHistory ?? [])].slice(
-        0,
-        MAX_HISTORY,
-      )
-      localStorage.setItem(
-        KEY_COACH,
-        JSON.stringify({ ...JSON.parse(raw ?? '{}'), offlineHistory: offline }),
-      )
-    } catch {
-      /* nothing more to do — the workout just isn't mirrored offline */
-    }
-  }
+  if (!ok) enqueue({ kind: 'history', entry })
   return ok
 }
 

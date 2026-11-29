@@ -12,6 +12,7 @@ import NotFound from './pages/NotFound'
 import Onboarding from './pages/Onboarding'
 import Layout from './components/Layout'
 import { applyCloudOnboarding, hasCompletedFunnel } from '@/lib/onboarding'
+import { installPendingOpsReplay } from '@/lib/pending-ops'
 
 // ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
 // AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
@@ -119,6 +120,9 @@ function AnonymousFunnelRoute({ onFinished }: { onFinished: () => void }) {
 
 const App = () => {
   const [funnelDone, setFunnelDone] = useState(0)
+  // Pending-ops replay: queued offline writes drain as soon as the network is
+  // back (browser `online` event) — the queue itself lives in localStorage.
+  useEffect(() => installPendingOpsReplay(), [])
   return (
     <BrowserRouter>
       <AuthProvider>

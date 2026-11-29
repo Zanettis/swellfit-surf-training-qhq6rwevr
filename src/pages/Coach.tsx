@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from '@/hooks/use-toast'
 import { cloneSession } from '@/data/sessions'
 import type { CoachSession, DayId, SurfSubMode } from '@/data/player-types'
@@ -28,6 +28,8 @@ import {
 } from '@/lib/storage'
 import { primeAudio } from '@/lib/sound'
 import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
+import { useAuth } from '@/hooks/use-auth'
+import { hydrateServerRepLogs, hydrateServerState } from '@/lib/server-state'
 
 /** Journey block length — Surf Trip Prep runs on an 8-week cycle, 4x/week. */
 const JOURNEY_WEEKS = 8
@@ -46,6 +48,7 @@ interface Summary {
 }
 
 export default function Coach() {
+  const { user } = useAuth()
   const [mode, setMode] = useState<'weekly' | 'surf'>('weekly')
   const [settings, setSettings] = useState(() => loadSettings())
   const [adaptOpen, setAdaptOpen] = useState(false)
@@ -62,6 +65,30 @@ export default function Coach() {
   const [surfMode, setSurfMode] = useState<SurfSubMode>(() => pickSurfSubMode())
   // Active archetypes this cycle — S1..Sn per the onboarding days/week choice.
   const activeSlots = useMemo(() => activeSlotIds(loadOnboardingProfile()?.daysPerWeek ?? 4), [])
+
+  // SERVER-FIRST hydrate (persistence refoundation): the auth provider seeds
+  // the local cache from user_state/rep_logs on sign-in; when the seed lands
+  // AFTER this mount (slow network, direct URL load), re-read the caches so
+  // the coach shows the server's week/level/slots, not a stale local copy.
+  const [hydratedAt, setHydratedAt] = useState(0)
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    void hydrateServerState(user.id)
+      .then(() => hydrateServerRepLogs(user.id))
+      .then(() => {
+        if (!cancelled) {
+          setCoachState(loadCoachState())
+          setStreak(currentStreak())
+          setHydratedAt((n) => n + 1)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id])
+  void hydratedAt
 
   // Today's slot: the least-hit archetype, or the picked surf routine. The
   // session rebuilds when the coach state advances (check-in recorded).
