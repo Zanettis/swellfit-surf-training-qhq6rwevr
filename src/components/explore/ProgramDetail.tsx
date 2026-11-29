@@ -52,7 +52,8 @@ export function buildProgramPlayerSession(program: Program, ps: ProgramSession):
 function estimateDurationMin(ps: ProgramSession): number {
   let seconds = 0
   for (const pe of ps.exercises) {
-    const perSet = pe.durationSeconds ?? pe.reps * 3
+    const base = getCatalogueExercise(pe.exerciseId)
+    const perSet = pe.durationSeconds ?? base?.durationSeconds ?? 40
     seconds += pe.sets * (perSet + ps.restSeconds)
   }
   return Math.max(5, Math.round(seconds / 60))

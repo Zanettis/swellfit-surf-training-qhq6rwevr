@@ -274,7 +274,6 @@ export const PROGRAMS: Program[] = [
           {
             exerciseId: 'world-greatest-stretch',
             sets: 2,
-            durationSeconds: 45,
             note: 'Open hips and thoracic in one pattern.',
           },
         ],
@@ -288,7 +287,6 @@ export const PROGRAMS: Program[] = [
           {
             exerciseId: 'world-greatest-stretch',
             sets: 3,
-            durationSeconds: 45,
             note: "The surfer's daily reset: hips, T-spine, ankles.",
           },
           {

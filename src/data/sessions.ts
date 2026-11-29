@@ -4,6 +4,7 @@
 // the previous file; only the added lines are new.
 
 import { EXTRA_CATALOGUE } from './exercises-extra'
+import { PROGRAM_CATALOGUE } from './exercises-programs'
 import type {
   CoachSession,
   CoachSettings,
@@ -52,6 +53,7 @@ export const EQUIPMENT_TAG: Record<EquipmentOption, string> = {
 /** Catalogue: the full data the player reads (dose, cues, tips, alternatives, videoUrl). */
 const CATALOGUE: Record<string, PlayerExercise> = {
   ...EXTRA_CATALOGUE,
+  ...PROGRAM_CATALOGUE,
   'thoracic-open-books': {
     id: 'thoracic-open-books',
     name: 'Thoracic Open Books',
