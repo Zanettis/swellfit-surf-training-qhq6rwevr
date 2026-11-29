@@ -1,12 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from '@/hooks/use-toast'
 import { cloneSession } from '@/data/sessions'
-import {
-  WEEKLY_SLOT_ORDER,
-  type CoachSession,
-  type DayId,
-  type SurfSubMode,
-} from '@/data/player-types'
+import type { CoachSession, DayId, SurfSubMode } from '@/data/player-types'
 import { buildWeeklySession, pickTodaySlot, pickSurfSubMode } from '@/data/weekly-plan'
 import type { SlotId } from '@/data/slot-id'
 import { CoachHeader } from '@/components/coach/CoachHeader'
@@ -32,6 +27,7 @@ import {
   type WorkoutHistoryEntry,
 } from '@/lib/storage'
 import { primeAudio } from '@/lib/sound'
+import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
 
 /** Journey block length — Surf Trip Prep runs on an 8-week cycle, 4x/week. */
 const JOURNEY_WEEKS = 8
@@ -64,6 +60,8 @@ export default function Coach() {
   const [pickedSlot, setPickedSlot] = useState<DayId | null>(null)
   // Surf Day routine: Pre-Surf before noon, Post-Surf after (user can switch).
   const [surfMode, setSurfMode] = useState<SurfSubMode>(() => pickSurfSubMode())
+  // Active archetypes this cycle — S1..Sn per the onboarding days/week choice.
+  const activeSlots = useMemo(() => activeSlotIds(loadOnboardingProfile()?.daysPerWeek ?? 4), [])
 
   // Today's slot: the least-hit archetype, or the picked surf routine. The
   // session rebuilds when the coach state advances (check-in recorded).
@@ -99,10 +97,11 @@ export default function Coach() {
 
   const completedToday = streak.lastCompleted === new Date().toISOString().slice(0, 10)
 
-  // Header pill = the same weekly completion the This Week bar shows: S1..S4
-  // slots completed this cycle (derived from coachState, not the separate
-  // streak counter, which is never restored after sign-out).
-  const weeklyDone = WEEKLY_SLOT_ORDER.filter((d) => coachState.weeklyFocusCounts[d] > 0).length
+  // Header pill = the same weekly completion the This Week bar shows: the
+  // ACTIVE slots (S1..Sn per the onboarding days/week) completed this cycle
+  // (derived from coachState, not the separate streak counter, which is never
+  // restored after sign-out).
+  const weeklyDone = activeSlots.filter((d) => coachState.weeklyFocusCounts[d] > 0).length
 
   const startPlayer = useCallback(
     (exerciseIndex: number) => {

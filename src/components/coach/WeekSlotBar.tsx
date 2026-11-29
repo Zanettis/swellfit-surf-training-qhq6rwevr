@@ -12,7 +12,7 @@
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DAY_LABELS, type DayId } from '@/data/player-types'
-import { WEEKLY_SLOT_ORDER } from '@/data/player-types'
+import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
 
 export type SlotStatus = 'done' | 'today' | 'future'
 
@@ -50,7 +50,10 @@ export function WeekSlotBar({
   completedToday,
   onSelectSlot,
 }: WeekSlotBarProps) {
-  const remaining = WEEKLY_SLOT_ORDER.filter((d) => counts[d] === 0).length
+  // Only the onboarding plan's ACTIVE slots are shown and counted: a 3-day
+  // week renders 3 cards and the "days left" line counts those 3.
+  const slots = activeSlotIds(loadOnboardingProfile()?.daysPerWeek ?? 4)
+  const remaining = slots.filter((d) => counts[d] === 0).length
 
   return (
     <section aria-label="This week's training days" className="flex flex-col gap-3">
@@ -67,8 +70,11 @@ export function WeekSlotBar({
         </p>
       </div>
 
-      <div role="list" className="grid grid-cols-4 gap-2">
-        {WEEKLY_SLOT_ORDER.map((day) => {
+      <div
+        role="list"
+        className={cn('grid gap-2', slots.length === 3 ? 'grid-cols-3' : 'grid-cols-4')}
+      >
+        {slots.map((day) => {
           const status = statusOf(counts, day, todaySlot)
           const selected = day === selectedSlot
           const label = DAY_LABELS[day].split(' · ')[1] ?? day

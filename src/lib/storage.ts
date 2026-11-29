@@ -10,6 +10,7 @@
 //                     feel, joint). RLS: anon can read/write own device_id.
 
 import { supabase } from '@/lib/supabase/client'
+import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
 import { coerceCloudCoachState, persistCoachStateToCloud } from '@/lib/coach-cloud'
 import { coerceCloudRepHistory, persistRepHistoryToCloud } from '@/lib/rep-cloud'
 import { DEFAULT_SETTINGS } from '@/data/sessions'
@@ -30,9 +31,10 @@ const KEY_STREAK = 'swellfit:streak'
 const KEY_REPS = 'swellfit:reps'
 const KEY_COACH = 'swellfit:coach-state'
 const KEY_DEVICE = 'swellfit:device-id'
+const KEY_ONBOARDING = 'swellfit:onboarding'
 
 /** Every localStorage key the app writes — sign-out wipes all of them. */
-const ALL_KEYS = [KEY_SETTINGS, KEY_STREAK, KEY_REPS, KEY_COACH, KEY_DEVICE]
+const ALL_KEYS = [KEY_SETTINGS, KEY_STREAK, KEY_REPS, KEY_COACH, KEY_DEVICE, KEY_ONBOARDING]
 const MAX_REP_LOGS = 400
 const MAX_HISTORY = 200
 
@@ -173,6 +175,14 @@ export function recordCompletion(): StreakState {
 
 export function recordCheckIn(): void {
   persist({ ...loadStreak(), lastCheckIn: todayKey() })
+}
+
+/**
+ * Set the weekly goal the streak counts toward — written once by the
+ * onboarding funnel (days per week) so the header pill matches the plan.
+ */
+export function saveWeeklyGoal(goal: number): void {
+  persist({ ...loadStreak(), weeklyGoal: Math.max(2, Math.min(6, Math.round(goal))) })
 }
 
 /** Same ISO week (Monday start) as a given ISO date string. */
@@ -406,7 +416,7 @@ export function loadCoachState(): CoachState {
  * Save the coach state locally AND mirror it to the user's cloud metadata, so
  * a sign-out / sign-in (or another device) restores the same week and marks.
  */
-function saveCoachState(state: CoachState): void {
+export function saveCoachState(state: CoachState): void {
   const stamped: CoachState = { ...state, savedAt: new Date().toISOString() }
   try {
     localStorage.setItem(KEY_COACH, JSON.stringify(stamped))
@@ -550,19 +560,22 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
 /**
  * Record a completed workout: one Supabase row per device (date, duration,
  * volume, feel and joints), mirrored to localStorage when the write fails.
- * Freeletics week rule: the week number advances ONLY when the week fills
- * 4/4 — every archetype S1..S4 completed once — and then the slot counts
- * reset for the new cycle. There is no Monday reset. Surf routines ('pre' /
- * 'post') write history but never advance the week, never consume a slot and
- * never modulate level/joint care (a 10-min surf routine must not retune the
- * strength sessions). For S1..S4, feel/joint flow through
- * applyCheckInToCoachState, the single adaptation path, so the next session
- * is modulated exactly once.
+ * Freeletics week rule, scaled by the onboarding plan: the week advances ONLY
+ * when the ACTIVE slots are filled — S1..S3 for a 3-day week (3/3), S1..S4 for
+ * the 4-day default (4/4) — and then the slot counts reset for the new cycle.
+ * There is no Monday reset. Surf routines ('pre' / 'post') write history but
+ * never advance the week, never consume a slot and never modulate level/joint
+ * care (a 10-min surf routine must not retune the strength sessions). For the
+ * weekly slots, feel/joint flow through applyCheckInToCoachState, the single
+ * adaptation path, so the next session is modulated exactly once.
  * Resolves true when the Supabase row landed, false when the offline mirror
  * was used instead (so the caller can be honest about what was saved).
  */
 export async function recordWorkoutHistory(entry: WorkoutHistoryEntry): Promise<boolean> {
   const state = loadCoachState()
+  // The active weekly slots come from the onboarding plan (days per week,
+  // clamped to the four archetypes that exist — extra weekly days repeat them).
+  const activeSlots = activeSlotIds(loadOnboardingProfile()?.daysPerWeek ?? 4)
 
   // Volume from THE SESSION'S OWN rep logs, taken first so a wiped/restored
   // localStorage between the workout and this call can never zero it out.
@@ -581,25 +594,15 @@ export async function recordWorkoutHistory(entry: WorkoutHistoryEntry): Promise<
 
   state.lastCompleted = entry.date
 
-  // Only S1..S4 consume weekly slots — SurfSubMode is 'pre' | 'post', so the
-  // membership guard below is the correct check (the old comparison against
-  // 'SURF_PRE'/'SURF_POST' could never be true and TS2367 flagged it).
-  if (
-    entry.slotId === 'S1' ||
-    entry.slotId === 'S2' ||
-    entry.slotId === 'S3' ||
-    entry.slotId === 'S4'
-  ) {
-    state.weeklyFocusCounts[entry.slotId] = (state.weeklyFocusCounts[entry.slotId] ?? 0) + 1
+  // Only the ACTIVE weekly slots consume counts — SurfSubMode is 'pre' | 'post'
+  // ('SURF_PRE'/'SURF_POST' can never match), so the guard below holds.
+  if (activeSlots.includes(entry.slotId as DayId)) {
+    const day = entry.slotId as DayId
+    state.weeklyFocusCounts[day] = (state.weeklyFocusCounts[day] ?? 0) + 1
 
-    // Week N advances only when the week is complete (each archetype hit once);
-    // the newly started week begins with fresh slot counts.
-    if (
-      state.weeklyFocusCounts.S1 > 0 &&
-      state.weeklyFocusCounts.S2 > 0 &&
-      state.weeklyFocusCounts.S3 > 0 &&
-      state.weeklyFocusCounts.S4 > 0
-    ) {
+    // Week N advances only when every ACTIVE slot is filled (3/3 for a 3-day
+    // week, 4/4 for 4); the newly started week begins with fresh slot counts.
+    if (activeSlots.every((d) => (state.weeklyFocusCounts[d] ?? 0) > 0)) {
       state.currentWeekNumber += 1
       state.weeklyFocusCounts = { S1: 0, S2: 0, S3: 0, S4: 0 }
     }

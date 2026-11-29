@@ -295,4 +295,64 @@
   .animate-spotlight {
     animation: spotlight 2s ease forwards;
   }
+
+  /* ── Onboarding funnel ──────────────────────────────────────────────────── */
+  /* 200ms slide+fade between quiz steps; forward slides left, back right. */
+  @keyframes funnel-in-forward {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes funnel-in-back {
+    from {
+      transform: translateX(-24px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes funnel-bar {
+    from {
+      transform: scaleX(var(--bar-from, 0));
+    }
+    to {
+      transform: scaleX(var(--bar-to, 1));
+    }
+  }
+
+  @keyframes funnel-pulse {
+    0%,
+    100% {
+      opacity: 0.35;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .animate-funnel-forward {
+    animation: funnel-in-forward 0.2s ease-out;
+  }
+
+  .animate-funnel-back {
+    animation: funnel-in-back 0.2s ease-out;
+  }
+
+  .animate-funnel-bar {
+    transform-origin: left center;
+    animation: funnel-bar 0.35s ease-out;
+  }
+
+  .animate-funnel-pulse {
+    animation: funnel-pulse 1.4s ease-in-out infinite;
+  }
 }

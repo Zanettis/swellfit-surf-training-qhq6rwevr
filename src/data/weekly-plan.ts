@@ -38,6 +38,7 @@ import {
   WEEKLY_SLOT_ORDER,
 } from './player-types'
 import type { CoachState } from '@/lib/storage'
+import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
 
 // ── Template definition ──────────────────────────────────────────────────────
 
@@ -422,15 +423,17 @@ function EQUIPMENT_TAG(equipment: CoachSettings['equipment']): string {
 
 /**
  * Which slot should the Coach show today?
- * The week does NOT reset on Mondays: focus counts carry over until the four
- * archetypes have each been hit, then the cycle restarts at S1. Surf Day
+ * The week does NOT reset on Mondays: focus counts carry over until the
+ * ACTIVE archetypes (from the onboarding days-per-week choice — S1..S3 for a
+ * 3-day week) have each been hit, then the cycle restarts at S1. Surf Day
  * routines never consume a slot.
  */
 export function pickTodaySlot(state: CoachState | null): DayId {
   const counts = state?.weeklyFocusCounts ?? { S1: 0, S2: 0, S3: 0, S4: 0 }
-  const fewest = Math.min(counts.S1, counts.S2, counts.S3, counts.S4)
-  // Some archetype is behind: fill the least-hit one, in S1..S4 order when tied.
-  return WEEKLY_SLOT_ORDER.find((d) => counts[d] === fewest) ?? 'S1'
+  const active = activeSlotIds(loadOnboardingProfile()?.daysPerWeek ?? 4)
+  const fewest = Math.min(...active.map((d) => counts[d] ?? 0))
+  // Some archetype is behind: fill the least-hit one, in S1..Sn order when tied.
+  return active.find((d) => (counts[d] ?? 0) === fewest) ?? 'S1'
 }
 
 /** Pick a Surf Day routine for today: pre before the session, post after. */

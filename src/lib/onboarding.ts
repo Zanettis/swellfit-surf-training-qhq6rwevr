@@ -17,7 +17,15 @@
 // plan mock.
 
 import { supabase } from '@/lib/supabase/client'
-import type { EquipmentOption, JointOption } from '@/data/player-types'
+import {
+  loadCoachState,
+  loadSettings,
+  saveCoachState,
+  saveSettings,
+  saveWeeklyGoal,
+} from '@/lib/storage'
+import type { CoachSettings, DayId, EquipmentOption, JointOption } from '@/data/player-types'
+import { WEEKLY_SLOT_ORDER } from '@/data/player-types'
 
 const KEY_ONBOARDING = 'swellfit:onboarding'
 
@@ -187,4 +195,62 @@ export function coachLevelForLevel(level: LevelOption): 1 | 2 | 3 {
     case 'advanced':
       return 3
   }
+}
+
+// ── Plan generation from the quiz answers ────────────────────────────────────
+
+/**
+ * The weekly archetypes the plan activates, in order, for `days` sessions per
+ * week. Days beyond the four archetypes repeat S1.. (the templates cycle).
+ * This is the single source the slot bar, the week-advance rule and the
+ * session builder all read — one answer, one plan, everywhere.
+ */
+export function activeSlotIds(days: number): DayId[] {
+  const safe = Math.max(2, Math.min(4, Math.round(days)))
+  return WEEKLY_SLOT_ORDER.slice(0, safe)
+}
+
+/**
+ * One-time seed: fold the finished quiz into the app's live state so the
+ * funnel's promise becomes the Coach's behavior. Called when the user taps
+ * "Start First Workout" (PlanPreview) — the profile itself was already saved.
+ *  - activeDays  → the weekly streak goal (header pill n/goal);
+ *  - injuryJoints → CoachSettings.joints (the builder's exercise filter);
+ *  - level       → the initial CoachLevel (1/2/3);
+ *  - equipment   → the highest tier the user owns (the builder's budget).
+ */
+export function applyOnboardingToApp(profile: OnboardingProfile): void {
+  // Weekly goal: the streak pill counts toward the plan's own number.
+  saveWeeklyGoal(activeSlotIds(profile.daysPerWeek).length)
+
+  // Settings: joints from the injury answer, equipment = best tier available.
+  const equipmentRank: Record<EquipmentOption, number> = {
+    bodyweight: 0,
+    bands: 1,
+    kettlebell: 2,
+    gym: 3,
+  }
+  const best = [...profile.equipment].sort((a, b) => equipmentRank[b] - equipmentRank[a])[0]
+  const settings: CoachSettings = {
+    time: loadSettings().time,
+    equipment: best,
+    joints: profile.injuryJoints,
+  }
+  saveSettings(settings)
+
+  // Initial coach level from the quiz — only when the coach state is fresh
+  // (an existing training life is never retuned by a re-run funnel).
+  const state = loadCoachState()
+  if (state.currentWeekNumber === 1 && state.lastCompleted === null) {
+    saveCoachState({ ...state, coachLevel: coachLevelForLevel(profile.level) })
+  }
+}
+
+/**
+ * Has this user been through the whole funnel INCLUDING the paywall? A saved
+ * profile alone is not enough — the funnel's final state lives here too.
+ */
+export function hasCompletedFunnel(): boolean {
+  const profile = loadOnboardingProfile()
+  return !!profile && profile.acceptedTrial
 }
