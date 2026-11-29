@@ -23,10 +23,23 @@
   .animate-coach-rise {
     animation: coach-rise 280ms ease-out both;
   }
+  .animate-pulse-soft {
+    animation: pulse-soft 4s ease-in-out infinite;
+  }
   @media (prefers-reduced-motion: reduce) {
-    .animate-coach-rise {
+    .animate-coach-rise,
+    .animate-pulse-soft {
       animation: none;
     }
+  }
+}
+@keyframes pulse-soft {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
   }
 }
 
