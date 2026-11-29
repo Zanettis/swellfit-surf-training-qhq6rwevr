@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase/client'
-import { claimAnonymousHistory } from '@/lib/storage'
+import { claimAnonymousHistory, notifyAuthState } from '@/lib/storage'
 import { hydrateServerRepLogs, hydrateServerState } from '@/lib/server-state'
 import { replayPendingOps } from '@/lib/pending-ops'
 
@@ -68,6 +68,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // run, so replayed rows are attributed to the account, not the device.
         void claimAnonymousHistory().then(() => replayPendingOps())
       }
+      // Sync-only — tells storage.ts whether a NULL-user write is legitimate
+      // this run (pre-signup) or must be queued (auth momentarily unresolvable).
+      notifyAuthState(Boolean(nextSession?.user))
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
       setLoading(false)

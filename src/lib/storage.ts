@@ -70,6 +70,31 @@ export function getDeviceId(): string {
 // device_id stays as source metadata. On first sign-in the account CLAIMS the
 // anonymous device's rows, so the pre-account sessions migrate automatically.
 
+// Auth-run marker, for the NULL-user_id sanitizer below. A user_id NULL write
+// is legitimate ONLY when this browser is deliberately anonymous: nobody has
+// signed in this app run yet (pre-signup funnel), or the user explicitly
+// signed out and kept training. When a write finds NO user but this run HAS
+// seen a signed-in account, auth is temporarily unavailable (session still
+// restoring, transient getSession failure) — the write must be QUEUED, never
+// orphaned as user_id NULL. use-auth.tsx calls notifyAuthState() synchronously
+// inside onAuthStateChange.
+let sawUserThisRun = false
+
+/** Called by the auth provider on every auth state change (sync, no await). */
+export function notifyAuthState(hasUser: boolean): void {
+  sawUserThisRun = hasUser
+}
+
+/**
+ * Whether a user_id NULL (anonymous, device_id-attributed) write is legitimate
+ * right now: this run has never had a signed-in user — i.e. the pre-signup
+ * path. Any signed-in run whose auth momentarily looks absent must queue
+ * instead (the sanitizer in sendRepLog / insertHistoryRow).
+ */
+function anonymousWriteIsLegitimate(): boolean {
+  return !sawUserThisRun
+}
+
 /** The signed-in user's id, or null when called before a session exists. */
 export async function getCurrentUserId(): Promise<string | null> {
   const { data } = await supabase.auth.getSession()
@@ -373,11 +398,22 @@ export function recordRepLog(entry: {
  * Insert one rep_logs row. Resolves false on failure (caller queues the op).
  * RLS scopes the row to user_id = auth.uid() when signed in; rows written
  * while logged out carry device_id only, so the claim RPC can adopt them.
+ *
+ * NULL-user_id SANITIZER: a user_id NULL write is allowed ONLY when this app
+ * run has never had a signed-in user (the pre-signup funnel / signed-out
+ * training). When a session EXISTS but auth can't be resolved at this instant
+ * (still restoring, transient getSession failure), the write is refused and
+ * the caller queues the op — replayPendingOps resolves the user at replay
+ * time and never orphans a row.
  */
 async function sendRepLog(entry: RepLogEntry): Promise<boolean> {
   try {
     const { data } = await supabase.auth.getSession()
     const user_id = data.session?.user?.id ?? null
+    if (!user_id && !anonymousWriteIsLegitimate()) {
+      console.warn('[SwellFit] rep_log insert deferred: no resolvable user, op queued')
+      return false
+    }
     const { error } = await supabase.from('rep_logs').insert({
       user_id,
       device_id: getDeviceId(),

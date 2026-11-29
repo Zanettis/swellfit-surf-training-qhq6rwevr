@@ -14,6 +14,15 @@
 // (device_id, session_date, exercise_id, set_index) tuple, and history ops are
 // only queued when the row has no session_date+slotId twin already on the
 // server. RLS keeps every row scoped to user_id = auth.uid().
+//
+// HARD RULE (post-0.0.38 fix): the queue NEVER drains an op without a
+// resolvable authenticated user. Replay used to insert with user_id NULL when
+// the Supabase session wasn't restored yet (mount drain, or `online` firing
+// before SIGNED_IN) — orphaning rows in rep_logs. Now the user_id is resolved
+// AT REPLAY TIME (never frozen at enqueue) and an op that cannot be
+// attributed to a signed-in account stays queued for the next attempt.
+// Anonymous pre-signup writes are the LIVE path's business (storage.ts), never
+// the queue's: a queued op is by definition one that already failed to land.
 
 import { supabase } from '@/lib/supabase/client'
 import { getDeviceId, type RepLogEntry, type WorkoutHistoryEntry } from '@/lib/storage'
@@ -68,15 +77,28 @@ export function pendingOpsCount(): number {
   return readQueue().length
 }
 
+/** The signed-in user's id resolved RIGHT NOW, or null (auth unavailable). */
+async function currentUserId(): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    return data.session?.user?.id ?? null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Replay every queued write against Supabase, keeping any that still fail.
  * Resolves the number of ops that reached the server. Safe to call when the
- * queue is empty (a no-op) or when nobody is signed in (each op that needs a
- * user is kept for the next replay).
+ * queue is empty (a no-op). When nobody is signed in NOTHING is sent — every
+ * op stays queued for the next replay (SIGNED_IN, `online` with a session, or
+ * the next mount), so a drain can never orphan a row with user_id NULL.
  */
 export async function replayPendingOps(): Promise<number> {
   const queue = readQueue()
   if (queue.length === 0) return 0
+  // Gate the whole drain on auth: without a user, the replay is a no-op.
+  if (!(await currentUserId())) return 0
   let sent = 0
   const kept: PendingOp[] = []
   for (const op of queue) {
@@ -88,11 +110,18 @@ export async function replayPendingOps(): Promise<number> {
   return sent
 }
 
-/** One rep_logs insert: user_id (or device_id when anonymous), RLS-checked. */
+/**
+ * One rep_logs insert with the user resolved at replay time. Refuses (keeps
+ * the op) when no authenticated user is resolvable — the queue NEVER writes a
+ * user_id NULL row; anonymous pre-signup logging is the live path's job.
+ */
 async function sendRepLog(entry: RepLogEntry): Promise<boolean> {
   try {
-    const { data } = await supabase.auth.getSession()
-    const user_id = data.session?.user?.id ?? null
+    const user_id = await currentUserId()
+    if (!user_id) {
+      console.warn('[SwellFit] pending rep_log held: no signed-in user at replay time')
+      return false
+    }
     const { error } = await supabase.from('rep_logs').insert({
       user_id,
       device_id: getDeviceId(),
@@ -112,11 +141,14 @@ async function sendRepLog(entry: RepLogEntry): Promise<boolean> {
   }
 }
 
-/** One workout_history insert, same shape the live path writes. */
+/** One workout_history insert, user resolved at replay time, same hard rule. */
 async function sendHistory(entry: WorkoutHistoryEntry): Promise<boolean> {
   try {
-    const { data } = await supabase.auth.getSession()
-    const user_id = data.session?.user?.id ?? null
+    const user_id = await currentUserId()
+    if (!user_id) {
+      console.warn('[SwellFit] pending history held: no signed-in user at replay time')
+      return false
+    }
     const { error } = await supabase.from('workout_history').insert({
       user_id,
       device_id: getDeviceId(),
@@ -145,10 +177,13 @@ async function sendHistory(entry: WorkoutHistoryEntry): Promise<boolean> {
 export function installPendingOpsReplay(): () => void {
   const handler = () => {
     // `online` fires on the window; when the network is back, drain the queue.
+    // replayPendingOps itself gates on auth — an `online` event that lands
+    // before the session is restored holds every op instead of orphaning it.
     if (listener) void Promise.resolve(listener()).then(() => replayPendingOps())
   }
   window.addEventListener('online', handler)
   // A first drain on mount catches ops queued while the listener was away.
+  // With no restored session this is a no-op — ops stay queued (hard rule).
   void replayPendingOps()
   return () => window.removeEventListener('online', handler)
 }
