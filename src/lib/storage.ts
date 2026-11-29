@@ -70,28 +70,32 @@ export async function getCurrentUserId(): Promise<string | null> {
 }
 
 /**
- * Claim the anonymous device's history for the just-signed-in user:
- * UPDATE workout_history SET user_id = auth.uid()
- *   WHERE device_id = :device AND user_id IS NULL.
- * RLS allows the update because the rows being claimed have user_id IS NULL
- * (ownerless) and the authenticated user's own id is written into them.
- * Resolves the number of claimed rows (0 when there was nothing to claim).
+ * Claim the anonymous device's history for the just-signed-in user, via the
+ * SECURITY DEFINER function public.claim_anonymous_history (rpc). Direct
+ * UPDATEs on ownerless rows (user_id IS NULL) are refused by RLS since the
+ * update policy was hardened to user_id = auth.uid(); the rpc is the only
+ * claim path, and only reachable by authenticated users.
+ * Resolves the number of claimed rows (0 when there was nothing to claim,
+ * when not signed in or when the call failed).
  */
 export async function claimAnonymousHistory(): Promise<number> {
   try {
     const user_id = await getCurrentUserId()
     if (!user_id) return 0
-    const { data, error } = await supabase
-      .from('workout_history')
-      .update({ user_id } as never)
-      .eq('device_id', getDeviceId())
-      .is('user_id', null)
-      .select('id')
+    // The generated Database types resolve rpc generics to never — cast the
+    // call signature (project-wide convention: payload casts, never types.ts).
+    const rpc = supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>
+    const { data, error } = await rpc('claim_anonymous_history', {
+      p_device_id: getDeviceId(),
+    })
     if (error) {
       console.error('[SwellFit] history claim failed:', error.message)
       return 0
     }
-    return data?.length ?? 0
+    return typeof data === 'number' ? data : 0
   } catch (err) {
     console.error('[SwellFit] history claim threw:', err)
     return 0
