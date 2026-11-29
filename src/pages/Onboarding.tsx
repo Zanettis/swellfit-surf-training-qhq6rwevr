@@ -287,7 +287,10 @@ export default function Onboarding({ onFinished }: FunnelProps) {
   const toggleEquipment = (e: EquipmentOption) =>
     patch({
       equipment: profile.equipment.includes(e)
-        ? profile.equipment.filter((x) => x !== e) || [e]
+        ? // Never allow an empty answer: the last option just stays selected.
+          profile.equipment.length > 1
+          ? profile.equipment.filter((x) => x !== e)
+          : profile.equipment
         : [...profile.equipment, e],
     })
 
@@ -692,14 +695,9 @@ export default function Onboarding({ onFinished }: FunnelProps) {
                 size="lg"
                 className="h-12 w-full rounded-full bg-[#00D1B2] text-base font-semibold text-[#04231F] hover:bg-[#00D1B2]/90"
                 onClick={() => {
-                  saveCoachState({
-                    ...loadCoachState(),
-                    coachLevel: (() => {
-                      const s = loadSettings()
-                      void s
-                      return loadCoachState().coachLevel
-                    })(),
-                  })
+                  // Level and settings were already folded in by
+                  // applyOnboardingToApp at sign-up (Paywall) — no dead reads
+                  // here; this tap just hands the app back to the gate.
                   onFinished()
                 }}
               >

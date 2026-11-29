@@ -102,10 +102,15 @@ export async function claimAnonymousHistory(): Promise<number> {
  * Sign-out cleanup for a SHARED browser: wipe every localStorage key the app
  * owns, so the next person who signs in here starts clean and never sees the
  * previous user's streak, rep logs or coach state.
+ *
+ * The onboarding profile (`swellfit:onboarding`) is intentionally kept: after
+ * wipeLocalUserState, the onboarding profile remains so the user's own
+ * answers (acceptedTrial etc.) survive — a user who signed out of their own
+ * account lands straight back on the Coach, never back into the funnel.
  */
 export function wipeLocalUserState(): void {
   try {
-    for (const key of ALL_KEYS) localStorage.removeItem(key)
+    for (const key of ALL_KEYS) if (key !== KEY_ONBOARDING) localStorage.removeItem(key)
   } catch {
     /* no localStorage — nothing to wipe */
   }
