@@ -736,6 +736,84 @@ export async function recordWorkoutHistory(entry: WorkoutHistoryEntry): Promise<
   return ok
 }
 
+/**
+ * Record a completed PROGRAM session (Explore tab). Supplemental by user
+ * decision (binding): the ONLY effect is one workout_history row whose day_id
+ * is tagged as a program session — the DB column is free text, no constraint,
+ * so the tag rides in it directly. This function deliberately does NOT touch
+ * coachState in any way: no slot counts, no streak/lastCompleted, no week
+ * advance, no level, no joint care — it must never call recordWorkoutHistory,
+ * whose whole body mutates the coach state. The write pattern mirrors the
+ * weekly history insert exactly: signed-in user_id (the NULL-user sanitizer
+ * holds here too — a signed-in run whose auth looks absent defers the write),
+ * device_id as source metadata, and the pending-ops queue when the insert
+ * fails so the replay drains it on reconnect. Resolves true when the row
+ * landed on Supabase, false when the op was queued for later replay.
+ */
+export interface ProgramCompletionInput {
+  /** The program session's own tag, stored in the free-text day_id column. */
+  tag: string
+  title: string
+  /** Elapsed wall-clock seconds of the run, from the Player's count-up timer. */
+  elapsedSeconds: number
+  /** The rep logs captured DURING this session (same shape as the Coach flow). */
+  sessionRepLogs?: RepLogEntry[]
+}
+
+/**
+ * The workout_history write for a program session. Mirrors insertHistoryRow
+ * with the same NULL-user sanitizer (a signed-in run whose auth momentarily
+ * looks absent queues instead of orphaning user_id NULL) — but it exists as a
+ * separate function precisely so it can never share recordWorkoutHistory's
+ * coach-state mutation. Supplemental by user decision: no slots, no streak,
+ * no week number, no level, no joint care — ever.
+ */
+async function insertProgramHistoryRow(input: ProgramCompletionInput): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const user_id = data.session?.user?.id ?? null
+    if (!user_id && !anonymousWriteIsLegitimate()) {
+      console.warn('[SwellFit] program history insert deferred: no resolvable user, op queued')
+      return false
+    }
+    const { error } = await supabase.from('workout_history').insert({
+      user_id,
+      device_id: getDeviceId(),
+      date: todayKey(),
+      day_id: input.tag,
+      duration_seconds: Math.max(0, Math.round(input.elapsedSeconds)),
+      volume: (input.sessionRepLogs ?? []).reduce((sum, log) => sum + log.reps, 0),
+      feel: null,
+      joint: null,
+    } as never)
+    if (error) {
+      console.error('[SwellFit] program history insert failed:', error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.error('[SwellFit] program history insert threw:', err)
+    return false
+  }
+}
+
+export async function recordProgramCompletion(input: ProgramCompletionInput): Promise<boolean> {
+  const entry: WorkoutHistoryEntry = {
+    date: todayKey(),
+    slotId: input.tag as WorkoutHistoryEntry['slotId'],
+    durationSeconds: Math.max(0, Math.round(input.elapsedSeconds)),
+    volume: (input.sessionRepLogs ?? []).reduce((sum, log) => sum + log.reps, 0),
+    feel: null,
+    joints: null,
+    sessionRepLogs: input.sessionRepLogs,
+  }
+  // Deliberately NO loadCoachState / saveCoachState / recordCompletion here:
+  // program sessions are supplementary and must leave the Coach untouched.
+  const ok = await insertProgramHistoryRow(input)
+  if (!ok) enqueue({ kind: 'history', entry })
+  return ok
+}
+
 function applyFeelToState(state: CoachState, feel: FeelOption): void {
   state.checkInTimes[feel] = todayKey()
   // Level ±1 from feel: Brutal down, Too Easy up, Just Right holds. Clamped

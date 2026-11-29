@@ -7,8 +7,8 @@
 import { CalendarDays, ChevronLeft, Dumbbell, Layers, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { getCatalogueExercise } from '@/data/sessions'
-import type { PlayerSession } from '@/data/player-types'
+import { getCatalogueExercise, EQUIPMENT_TAG } from '@/data/sessions'
+import type { CoachSession, PlayerExercise, PhaseName } from '@/data/player-types'
 import type { Program, ProgramSession } from '@/data/programs'
 
 const LEVEL_LABEL: Record<Program['level'], string> = {
@@ -17,23 +17,45 @@ const LEVEL_LABEL: Record<Program['level'], string> = {
   advanced: 'Advanced',
 }
 
-/** Builds a PlayerSession from a program session, resolving catalogue ids. */
-export function buildProgramPlayerSession(program: Program, ps: ProgramSession): PlayerSession {
-  const exercises = ps.exercises.map((pe) => {
+/**
+ * Builds a FULL CoachSession from a program session, resolving catalogue ids —
+ * the Player's prop type is CoachSession, so the shape must be complete:
+ * restSeconds per exercise, phase, canLogReps, description, equipmentTag.
+ * Program sessions are single-block: everything is 'main' phase, and rep
+ * logging follows the Coach rule (main blocks can log reps).
+ */
+export function buildProgramPlayerSession(program: Program, ps: ProgramSession): CoachSession {
+  const exercises: PlayerExercise[] = ps.exercises.map((pe) => {
     const base = getCatalogueExercise(pe.exerciseId)
+    if (!base) {
+      throw new Error(`[programs] unknown exercise id: ${pe.exerciseId}`)
+    }
     return {
       ...base,
       sets: pe.sets,
+      phase: 'main' as PhaseName,
+      canLogReps: base.type === 'reps',
       ...(pe.durationSeconds !== undefined ? { durationSeconds: pe.durationSeconds } : {}),
     }
   })
   return {
-    id: ps.id,
-    slotId: 'S1', // cosmetic only — program sessions never touch coachState
     title: `${program.name} · ${ps.title}`,
+    description: ps.focus,
+    durationMin: estimateDurationMin(ps),
+    equipmentTag: EQUIPMENT_TAG.bodyweight,
     focusTags: program.focusTags,
     exercises,
   }
+}
+
+/** Rough play time (min): work + rest, rounded up — the Player header shows it. */
+function estimateDurationMin(ps: ProgramSession): number {
+  let seconds = 0
+  for (const pe of ps.exercises) {
+    const perSet = pe.durationSeconds ?? pe.reps * 3
+    seconds += pe.sets * (perSet + ps.restSeconds)
+  }
+  return Math.max(5, Math.round(seconds / 60))
 }
 
 function formatPrescription(e: ProgramSession['exercises'][number]): string {
@@ -44,7 +66,7 @@ function formatPrescription(e: ProgramSession['exercises'][number]): string {
 interface Props {
   program: Program
   onBack: () => void
-  onStart: (session: PlayerSession) => void
+  onStart: (session: ProgramSession) => void
 }
 
 export default function ProgramDetail({ program, onBack, onStart }: Props) {
@@ -95,7 +117,7 @@ export default function ProgramDetail({ program, onBack, onStart }: Props) {
               </div>
               <Button
                 size="sm"
-                onClick={() => onStart(buildProgramPlayerSession(program, ps))}
+                onClick={() => onStart(ps)}
                 aria-label={`Start ${ps.title}`}
                 className="shrink-0 bg-teal-400 text-black hover:bg-teal-300"
               >

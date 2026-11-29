@@ -2,21 +2,22 @@
 // and the Breathwork tab with the three functional timers. Program completion
 // is recorded to workout_history as a program session — never to coachState
 // (binding user decision: slots, streak, week and level stay untouched).
+// The recording itself lives in ProgramPlayerRunner, which owns the Player.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronLeft, Clock, Dumbbell, Waves, Wind } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { PROGRAMS, getProgram } from '@/data/programs'
 import type { Program } from '@/data/programs'
-import { BREATH_PROTOCOLS, getBreathProtocol, protocolTotalSeconds } from '@/data/breathwork'
+import { BREATH_PROTOCOLS, getBreathProtocol } from '@/data/breathwork'
 import type { BreathProtocol } from '@/data/breathwork'
-import ProgramDetail from '@/components/explore/ProgramDetail'
+import ProgramDetail, { buildProgramPlayerSession } from '@/components/explore/ProgramDetail'
+import ProgramPlayerRunner from '@/components/explore/ProgramPlayerRunner'
 import BreathTimer from '@/components/explore/BreathTimer'
 import { primeAudio } from '@/lib/sound'
-import { recordProgramCompletion } from '@/lib/storage'
-import type { PlayerSession } from '@/data/player-types'
+import type { CoachSession } from '@/data/player-types'
 
 type View =
   | { kind: 'catalog' }
@@ -96,34 +97,28 @@ function BreathCard({ protocol, onOpen }: { protocol: BreathProtocol; onOpen: ()
 
 export default function Explore() {
   const [view, setView] = useState<View>({ kind: 'catalog' })
-  const [activeSession, setActiveSession] = useState<PlayerSession | null>(null)
+  // The CoachSession handed to the fullscreen Player, with the program tag it
+  // will be recorded under in workout_history.day_id.
+  const [activeRun, setActiveRun] = useState<{ session: CoachSession; tag: string } | null>(null)
 
   // Fullscreen Player: takes over the tab when a program session starts.
   useEffect(() => {
-    if (!activeSession) return
+    if (!activeRun) return
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = ''
     }
-  }, [activeSession])
-
-  const handleFinish = useCallback((session: PlayerSession) => {
-    // Supplemental by design: the ONLY persistence is a workout_history row
-    // tagged as a program session. coachState — slots, streak, week, level —
-    // is never read or written here.
-    recordProgramCompletion(session)
-    setActiveSession(null)
-  }, [])
+  }, [activeRun])
 
   const activeProgram = view.kind === 'program' ? getProgram(view.id) : undefined
   const activeProtocol = view.kind === 'breath-timer' ? getBreathProtocol(view.id) : undefined
 
-  if (activeSession) {
+  if (activeRun) {
     return (
-      <FullscreenProgramPlayer
-        session={activeSession}
-        onExit={() => setActiveSession(null)}
-        onFinish={handleFinish}
+      <ProgramPlayerRunner
+        session={activeRun.session}
+        tag={activeRun.tag}
+        onExit={() => setActiveRun(null)}
       />
     )
   }
@@ -137,9 +132,15 @@ export default function Explore() {
       <ProgramDetail
         program={activeProgram}
         onBack={() => setView({ kind: 'catalog' })}
-        onStart={(session) => {
+        onStart={(ps) => {
           primeAudio()
-          setActiveSession(session)
+          // Tag format: PROGRAM:<programId>:<sessionId> — free text in the
+          // day_id column, so the history row is identifiable as a program
+          // session without any schema change.
+          setActiveRun({
+            session: buildProgramPlayerSession(activeProgram, ps),
+            tag: `PROGRAM:${activeProgram.id}:${ps.id}`,
+          })
         }}
       />
     )
@@ -226,6 +227,3 @@ export default function Explore() {
     </div>
   )
 }
-
-// Lazy-imported separately to keep this file small — see FullscreenProgramPlayer.
-import ProgramPlayerRunner from '@/components/explore/ProgramPlayerRunner'

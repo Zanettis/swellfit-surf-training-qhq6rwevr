@@ -1,26 +1,34 @@
-// Thin wrapper: mounts the existing fullscreen Player for a program session.
-// Kept in its own file so Explore.tsx stays small. onExit covers both the
-// user bailing early AND the engine finishing — Player's own completion sheet
-// was replaced by the program flow's single "finish" contract.
+// Thin wrapper: mounts the existing fullscreen Player for a program session,
+// and on finish records the workout_history row as a PROGRAM session (via
+// recordProgramCompletion — supplementary flow: it NEVER touches the Coach's
+// slots, streak, week number or level). Kept in its own file so Explore.tsx
+// stays small. onExit covers the user bailing early.
 
 import Player from '@/pages/Player'
-import type { PlayerSession } from '@/data/player-types'
+import { recordProgramCompletion } from '@/lib/storage'
+import type { CoachSession } from '@/data/player-types'
 
 interface Props {
-  session: PlayerSession
+  session: CoachSession
+  /** Stable tag stored in workout_history.day_id, e.g. 'PROGRAM:pwr-90:W3D1'. */
+  tag: string
   onExit: () => void
-  onFinish: (session: PlayerSession) => void
 }
 
-export default function ProgramPlayerRunner({ session, onExit, onFinish }: Props) {
+export default function ProgramPlayerRunner({ session, tag, onExit }: Props) {
   return (
     <Player
       session={session}
       startIndex={0}
       onExit={onExit}
       onComplete={(summary) => {
-        onFinish(session)
-        void summary
+        void recordProgramCompletion({
+          tag,
+          title: session.title,
+          elapsedSeconds: summary.elapsedSeconds,
+          sessionRepLogs: summary.sessionRepLogs,
+        })
+        onExit()
       }}
     />
   )

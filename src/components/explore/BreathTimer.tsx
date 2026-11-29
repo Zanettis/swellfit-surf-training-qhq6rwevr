@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Pause, Play, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { primeAudio, beepCountdown, chimeComplete, chimeFinish } from '@/lib/sound'
+import { beepCountdown, chimeComplete, chimeFinish } from '@/lib/sound'
 import { BREATH_SAFETY_BANNER, expandProtocolPhases } from '@/data/breathwork'
 import type { BreathPhase, BreathPhaseKind, BreathProtocol } from '@/data/breathwork'
 
@@ -43,6 +43,13 @@ export default function BreathTimer({ protocol, onExit }: Props) {
   const lastLeftRef = useRef(phases.current[0]?.seconds ?? 0)
   const runningRef = useRef(true)
   runningRef.current = running
+
+  // advance() lives in a callback that reads the phase list by ref; the tick
+  // needs the CURRENT index without re-subscribing the interval each phase,
+  // so it is mirrored here. Declared BEFORE the interval effect below, which
+  // reads it (a TS block-scoped-before-declaration error otherwise).
+  const indexRef = useRef(index)
+  indexRef.current = index
 
   const advance = useCallback(() => {
     setIndex((i) => {
@@ -80,12 +87,6 @@ export default function BreathTimer({ protocol, onExit }: Props) {
     }, 100)
     return () => window.clearInterval(id)
   }, [advance, running, done])
-
-  // Advance() lives in a callback that reads the phase list by ref; the tick
-  // needs the CURRENT index without re-subscribing the interval each phase,
-  // so it is mirrored here.
-  const indexRef = useRef(index)
-  indexRef.current = index
 
   const pause = () => {
     spentRef.current = Math.max(0, deadlineRef.current - Date.now())
