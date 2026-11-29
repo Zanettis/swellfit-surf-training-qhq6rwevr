@@ -33,7 +33,12 @@ const KEY_COACH = 'swellfit:coach-state'
 const KEY_DEVICE = 'swellfit:device-id'
 const KEY_ONBOARDING = 'swellfit:onboarding'
 
-/** Every localStorage key the app writes — sign-out wipes all of them. */
+/**
+ * Every localStorage key the app writes — sign-out wipes all of them EXCEPT
+ * KEY_DEVICE (a browser identifier, not personal data) and KEY_ONBOARDING.
+ * Keeping the device id across sign-out is what lets a re-login claim the
+ * anonymous history the browser wrote before the account existed.
+ */
 const ALL_KEYS = [KEY_SETTINGS, KEY_STREAK, KEY_REPS, KEY_COACH, KEY_DEVICE, KEY_ONBOARDING]
 const MAX_REP_LOGS = 400
 const MAX_HISTORY = 200
@@ -70,18 +75,15 @@ export async function getCurrentUserId(): Promise<string | null> {
 }
 
 /**
- * Claim the anonymous device's history for the just-signed-in user, via the
- * SECURITY DEFINER function public.claim_anonymous_history (rpc). Direct
- * UPDATEs on ownerless rows (user_id IS NULL) are refused by RLS since the
- * update policy was hardened to user_id = auth.uid(); the rpc is the only
- * claim path, and only reachable by authenticated users.
- * Resolves the number of claimed rows (0 when there was nothing to claim,
- * when not signed in or when the call failed).
+ * Claim history for ONE device id via the SECURITY DEFINER function
+ * public.claim_anonymous_history (rpc). Direct UPDATEs on ownerless rows
+ * (user_id IS NULL) are refused by RLS since the update policy was hardened
+ * to user_id = auth.uid(); the rpc is the only claim path, and only reachable
+ * by authenticated users. Resolves the number of claimed rows (0 on error /
+ * nothing to claim).
  */
-export async function claimAnonymousHistory(): Promise<number> {
+async function claimDeviceHistory(deviceId: string): Promise<number> {
   try {
-    const user_id = await getCurrentUserId()
-    if (!user_id) return 0
     // The generated Database types resolve rpc generics to never — cast the
     // call signature (project-wide convention: payload casts, never types.ts).
     const rpc = supabase.rpc as unknown as (
@@ -89,13 +91,69 @@ export async function claimAnonymousHistory(): Promise<number> {
       args: Record<string, unknown>,
     ) => Promise<{ data: unknown; error: { message: string } | null }>
     const { data, error } = await rpc('claim_anonymous_history', {
-      p_device_id: getDeviceId(),
+      p_device_id: deviceId,
     })
     if (error) {
       console.error('[SwellFit] history claim failed:', error.message)
       return 0
     }
     return typeof data === 'number' ? data : 0
+  } catch (err) {
+    console.error('[SwellFit] history claim threw:', err)
+    return 0
+  }
+}
+
+/**
+ * Mirror this browser's device id into the signed-in account's metadata
+ * (`user_metadata.deviceIds`). The claim path reads BOTH the local id and the
+ * account's saved ids, so history is re-adopted even when localStorage was
+ * cleared (new browser id) — the account still knows the old device.
+ */
+function rememberDeviceIdInAccount(existingIds: string[], deviceId: string): void {
+  try {
+    // Current browser's id first, then the ids the account already knows — the
+    // next claim hits this browser before any older device the account used.
+    const ids = [deviceId, ...existingIds.filter((id) => id !== deviceId)]
+    const unchanged =
+      existingIds.length === ids.length && ids.every((id, i) => id === existingIds[i])
+    if (unchanged) return
+    void supabase.auth.updateUser({ data: { deviceIds: ids } as never }).then(({ error }) => {
+      if (error) console.error('[SwellFit] device id save failed:', error.message)
+    })
+  } catch (err) {
+    console.error('[SwellFit] device id save threw:', err)
+  }
+}
+
+/**
+ * Claim the anonymous history for the signed-in user. Two device ids are
+ * tried, in order:
+ *   1. THIS browser's id (localStorage — covers the common "trained without an
+ *      account, then signed up / signed in on the same browser" path),
+ *   2. every device id already saved in the account's metadata — covers a
+ *      re-login after localStorage was cleared, where this browser has a NEW
+ *      id but the account remembers the old one.
+ * The claimed id is kept in the account's metadata for future logins.
+ * Resolves the total number of claimed rows (0 when there was nothing to
+ * claim, when not signed in or when the call failed).
+ */
+export async function claimAnonymousHistory(): Promise<number> {
+  try {
+    const { data: userData } = await supabase.auth.getUser()
+    const user_id = userData.user?.id
+    if (!user_id) return 0
+    const accountIds = (userData.user?.user_metadata?.deviceIds ?? []).filter(
+      (v): v is string => typeof v === 'string',
+    )
+    const localId = getDeviceId()
+    // Current browser first, then the ids the account already knows (skip the
+    // local one so it isn't claimed twice).
+    const toClaim = [localId, ...accountIds.filter((id) => id !== localId)]
+    let claimed = 0
+    for (const id of toClaim) claimed += await claimDeviceHistory(id)
+    rememberDeviceIdInAccount(accountIds, localId)
+    return claimed
   } catch (err) {
     console.error('[SwellFit] history claim threw:', err)
     return 0
@@ -114,7 +172,13 @@ export async function claimAnonymousHistory(): Promise<number> {
  */
 export function wipeLocalUserState(): void {
   try {
-    for (const key of ALL_KEYS) if (key !== KEY_ONBOARDING) localStorage.removeItem(key)
+    // KEY_DEVICE survives the wipe: it identifies THIS BROWSER, not the user —
+    // keeping it is what lets any future sign-in here claim the anonymous rows
+    // the browser wrote while nobody was logged in. For the shared-browser
+    // scenario the account's saved deviceIds (user_metadata) carry the history
+    // re-claim instead — the wiped keys here are exactly the personal ones.
+    for (const key of ALL_KEYS)
+      if (key !== KEY_ONBOARDING && key !== KEY_DEVICE) localStorage.removeItem(key)
   } catch {
     /* no localStorage — nothing to wipe */
   }

@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase/client'
-import { applyCloudCoachState, applyCloudRepHistory } from '@/lib/storage'
+import { applyCloudCoachState, applyCloudRepHistory, claimAnonymousHistory } from '@/lib/storage'
 
 interface AuthContextType {
   user: User | null
@@ -44,6 +44,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  // The claim runs at most once per account per app session — SIGNED_IN also
+  // fires on every session restore, and the rpc is idempotent but not free.
+  const claimedForRef = useRef<string | null>(null)
 
   useEffect(() => {
     // Sync only inside the callback — no async/await here (supabase-js fires
@@ -56,6 +59,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (nextSession?.user) {
         applyCloudCoachState(nextSession.user.user_metadata?.coachState)
         applyCloudRepHistory(nextSession.user.user_metadata?.repHistory)
+        // Adopt this browser's (and the account's remembered) anonymous rows
+        // on EVERY sign-in path — password sign-in, lazy sign-up in the
+        // funnel, the emailed confirmation link and session restores. The
+        // explicit calls in Auth/Onboarding stay; this one is the safety net
+        // that makes re-login claims unconditionally run. Fire-and-forget
+        // keeps the callback synchronous.
+        const uid = nextSession.user.id
+        if (claimedForRef.current !== uid) {
+          claimedForRef.current = uid
+          void claimAnonymousHistory()
+        }
       }
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
@@ -100,6 +114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signOut = async () => {
+    // Forget which account was already claimed: the NEXT sign-in (any account)
+    // must run its claim pass again.
+    claimedForRef.current = null
     await supabase.auth.signOut()
     setSession(null)
     setUser(null)
