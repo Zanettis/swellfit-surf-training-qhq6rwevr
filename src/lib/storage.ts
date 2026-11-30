@@ -807,6 +807,23 @@ export async function recordProgramCompletion(input: ProgramCompletionInput): Pr
     joints: null,
     sessionRepLogs: input.sessionRepLogs,
   }
+  // Persist the session's own logged sets into rep_logs — the same per-set
+  // path the Coach flow uses (recordRepLog: local cache first for instant
+  // feedback, sanitized insert second — the NULL-user sanitizer holds — and
+  // the pending-ops queue on failure so the replay drains it on reconnect).
+  // The shared Player already fires recordRepLog live when a rep sheet is
+  // confirmed, so a set present in the local mirror is ALREADY handled (in
+  // rep_logs, or queued for replay after a failed insert): re-writing it here
+  // would duplicate the row. The loop is the guarantee that a set which
+  // somehow bypassed the live path still lands — never a second copy of one
+  // that did.
+  const cached = new Set(
+    loadAllRepHistory().map((log) => `${log.date}|${log.exerciseId}|${log.setIndex}`),
+  )
+  for (const log of input.sessionRepLogs ?? []) {
+    if (cached.has(`${log.date}|${log.exerciseId}|${log.setIndex}`)) continue
+    recordRepLog(log)
+  }
   // Deliberately NO loadCoachState / saveCoachState / recordCompletion here:
   // program sessions are supplementary and must leave the Coach untouched.
   const ok = await insertProgramHistoryRow(input)
