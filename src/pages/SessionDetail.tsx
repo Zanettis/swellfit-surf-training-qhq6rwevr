@@ -6,15 +6,14 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Calendar, Clock, Flame, Waves } from 'lucide-react'
+import { ArrowLeft, Calendar, ChevronDown, Clock, Flame, Waves } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { getCurrentUserId, loadAllRepHistory, type RepLogEntry } from '@/lib/storage'
 import { hydrateServerRepLogs } from '@/lib/server-state'
-import { sessionLabel, type ProfileHistorySession } from '@/lib/profile-progress'
+import { loadProfileHistory, type ProfileHistorySession } from '@/lib/profile-progress'
 import { getCatalogueExercise, type PlayerExercise } from '@/data/sessions'
 import type { FeelOption, JointCheck } from '@/data/player-types'
-import SessionBreakdown from '@/components/coach/SessionBreakdown'
-import { Button } from '@/components/ui/button'
+import { ExerciseDetailPanel } from '@/components/exercise/ExerciseDetailPanel'
 import { cn } from '@/lib/utils'
 
 const FEEL_LABELS: Record<Exclude<FeelOption, undefined>, string> = {
@@ -57,11 +56,13 @@ interface DetailExercise {
   dose: string
   type: 'reps' | 'time'
   phase?: string
-  sets: number
+  /** Prescribed number of sets from the catalogue (informational). */
+  prescribedSets: number
   reps?: number
   durationSeconds?: number
   perSide?: boolean
   resolved: PlayerExercise | null
+  /** The sets actually logged THIS session, in log order. */
   sets: RepLogEntry[]
 }
 
@@ -79,7 +80,7 @@ function groupByExercise(logs: RepLogEntry[], date: string): DetailExercise[] {
         dose: resolved?.dose ?? '',
         type: resolved?.type ?? 'reps',
         phase: resolved?.phase,
-        sets: resolved?.sets ?? 0,
+        prescribedSets: resolved?.sets ?? 0,
         reps: resolved?.reps,
         durationSeconds: resolved?.durationSeconds,
         perSide: resolved?.perSide,

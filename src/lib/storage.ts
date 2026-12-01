@@ -783,9 +783,7 @@ export interface ProgramCompletionInput {
  * coach-state mutation. Supplemental by user decision: no slots, no streak,
  * no week number, no level, no joint care — ever.
  */
-async function insertProgramHistoryRow(
-  input: ProgramCompletionInput & { id?: string },
-): Promise<boolean> {
+async function insertProgramHistoryRow(input: ProgramCompletionInput): Promise<boolean> {
   try {
     const { data } = await supabase.auth.getSession()
     const user_id = data.session?.user?.id ?? null
@@ -803,7 +801,6 @@ async function insertProgramHistoryRow(
       feel: null,
       joint: null,
     } as never)
-    input.id = crypto.randomUUID()
     if (error) {
       console.error('[SwellFit] program history insert failed:', error.message)
       return false
@@ -817,7 +814,7 @@ async function insertProgramHistoryRow(
 
 export async function recordProgramCompletion(input: ProgramCompletionInput): Promise<boolean> {
   const entry: WorkoutHistoryEntry = {
-    id: input.id ?? crypto.randomUUID(),
+    id: crypto.randomUUID(),
     date: todayKey(),
     slotId: input.tag as WorkoutHistoryEntry['slotId'],
     durationSeconds: Math.max(0, Math.round(input.elapsedSeconds)),
@@ -847,7 +844,6 @@ export async function recordProgramCompletion(input: ProgramCompletionInput): Pr
   // program sessions are supplementary and must leave the Coach untouched.
   const ok = await insertProgramHistoryRow(input)
   if (!ok) enqueue({ kind: 'history', entry })
-  else entry.id = input.id ?? crypto.randomUUID()
   return ok
 }
 
