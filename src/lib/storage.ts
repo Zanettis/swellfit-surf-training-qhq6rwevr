@@ -756,6 +756,10 @@ export interface ProgramCompletionInput {
   title: string
   /** Elapsed wall-clock seconds of the run, from the Player's count-up timer. */
   elapsedSeconds: number
+  /** Number of exercises the run touched (Player summary) — accepted for the
+   * completion summary but NOT persisted: workout_history has no column for
+   * it and the supplemental flow adds no schema. */
+  exerciseCount?: number
   /** The rep logs captured DURING this session (same shape as the Coach flow). */
   sessionRepLogs?: RepLogEntry[]
 }
