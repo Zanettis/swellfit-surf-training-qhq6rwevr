@@ -149,6 +149,8 @@ export function RestOverlay({
                 dose={next.dose}
                 surfCue={next.surfCue}
                 formTips={next.formTips}
+                videoUrl={next.videoUrl}
+                onEducatorOpenChange={onDetailOpenChange}
               />
             </div>
           )}

@@ -14,6 +14,8 @@ export interface ExerciseDetailPanelProps {
   dose: string
   surfCue?: string
   formTips?: string[]
+  /** Tutorial footage. Undefined/placeholder today → the reserved slot renders instead. */
+  videoUrl?: string
   onEducatorOpenChange?: (open: boolean) => void
 }
 
@@ -24,6 +26,7 @@ export function ExerciseDetailPanel({
   dose,
   surfCue,
   formTips = [],
+  videoUrl,
   onEducatorOpenChange,
 }: ExerciseDetailPanelProps) {
   const muscles = targetMusclesOf(name)
@@ -35,11 +38,23 @@ export function ExerciseDetailPanel({
       aria-label={`${name} details`}
       className="space-y-4 rounded-3xl border border-[#1E2633] bg-[#131820] p-4 text-left text-white"
     >
-      {/* Reserved video slot until tutorial footage exists */}
-      <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#1E2633] bg-[#090C10]">
-        <p className="text-xs font-medium tracking-wide text-white/40">Video tutorial</p>
-        <p className="text-[11px] text-white/30">Coming soon</p>
-      </div>
+      {/* Video slot: real footage when videoUrl exists, reserved placeholder
+          otherwise (never a broken <video> — no URL is live yet). */}
+      {videoUrl ? (
+        <video
+          className="aspect-video w-full rounded-2xl border border-[#1E2633] bg-[#090C10] object-cover"
+          src={videoUrl}
+          autoPlay
+          loop
+          muted
+          playsInline
+        />
+      ) : (
+        <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#1E2633] bg-[#090C10]">
+          <p className="text-xs font-medium tracking-wide text-white/40">Video tutorial</p>
+          <p className="text-[11px] text-white/30">Coming soon</p>
+        </div>
+      )}
 
       <div className="flex items-center gap-2">
         <p className="text-sm text-white/80">

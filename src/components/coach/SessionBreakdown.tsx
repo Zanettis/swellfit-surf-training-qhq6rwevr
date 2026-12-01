@@ -95,6 +95,7 @@ export function SessionBreakdown({ exercises, onSelect }: SessionBreakdownProps)
               dose={exercise.dose}
               surfCue={detail?.surfCue}
               formTips={detail?.formTips}
+              videoUrl={detail?.videoUrl}
             />
             <Button type="button" onClick={() => onSelect(index)} className="w-full rounded-full">
               Start session from {exercise.name}
