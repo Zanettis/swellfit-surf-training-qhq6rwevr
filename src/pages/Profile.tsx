@@ -19,6 +19,7 @@ import {
 import VolumeCard from '@/components/profile/VolumeCard'
 import TrainingCalendar from '@/components/profile/TrainingCalendar'
 import SessionHistory, { historySummary } from '@/components/profile/SessionHistory'
+import { saveScrollFor } from '@/lib/scroll-restore'
 import { Button } from '@/components/ui/button'
 
 /** The volume hero + fun surf comparison (acceptance #1: tap to reveal). */
@@ -32,9 +33,11 @@ function VolumeSection({ sessions }: { sessions: ProfileHistorySession[] }) {
 function ProgressSections({
   sessions,
   loaded,
+  onNavigateToDetail,
 }: {
   sessions: ProfileHistorySession[]
   loaded: boolean
+  onNavigateToDetail: () => void
 }) {
   if (!loaded) {
     return (
@@ -99,9 +102,9 @@ function ProgressSections({
         </section>
       )}
       {last30.length > 0 ? (
-        <SessionHistory sessions={sessions.slice(0, 60)} />
+        <SessionHistory sessions={sessions.slice(0, 60)} onRowActivate={onNavigateToDetail} />
       ) : (
-        <SessionHistory sessions={[]} />
+        <SessionHistory sessions={[]} onRowActivate={onNavigateToDetail} />
       )}
       {sessions.length > 60 ? (
         <p className="text-center text-xs text-muted-foreground">
@@ -138,6 +141,12 @@ export default function Profile() {
     }
   }, [user?.id])
 
+  // List → detail: remember where the history list was scrolled so coming back
+  // (Layout consumes it) restores the position instead of jumping to the top.
+  function handleNavigateToDetail(): void {
+    saveScrollFor('/profile', window.scrollY)
+  }
+
   async function handleSignOut() {
     setSigningOut(true)
     try {
@@ -162,7 +171,11 @@ export default function Profile() {
         </p>
       </header>
 
-      <ProgressSections sessions={sessions} loaded={loaded} />
+      <ProgressSections
+        sessions={sessions}
+        loaded={loaded}
+        onNavigateToDetail={handleNavigateToDetail}
+      />
 
       <section aria-labelledby="account-heading" className="rounded-3xl bg-card p-5">
         <h2

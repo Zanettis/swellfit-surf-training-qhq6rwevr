@@ -20,27 +20,49 @@ function formatDay(dateIso: string): string {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-function SessionRow({ session }: { session: ProfileHistorySession }) {
+function SessionRow({
+  session,
+  onActivate,
+}: {
+  session: ProfileHistorySession
+  onActivate: () => void
+}) {
   return (
-    <li className="flex items-center justify-between gap-3 rounded-2xl bg-secondary/60 px-4 py-3">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold">{session.label}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {session.context ?? 'Weekly session'} · {formatDay(session.date)}
-        </p>
-      </div>
-      <div className="shrink-0 text-right">
-        <p className="text-sm font-semibold text-teal-300">{session.volume} reps</p>
-        <p className="mt-0.5 flex items-center justify-end gap-1 text-xs text-muted-foreground">
-          <Clock className="h-3 w-3" aria-hidden />
-          {formatDuration(session.durationSeconds)}
-        </p>
-      </div>
+    <li>
+      {/* A row IS a link to its detail sheet: real <a>, press state matching the
+          app's other tappable cards (scale + focus ring), full-row hit target. */}
+      <Link
+        to={`/history/${encodeURIComponent(session.id)}`}
+        aria-label={`Open details for ${session.label}, ${formatDay(session.date)}`}
+        onClick={onActivate}
+        className="flex items-center justify-between gap-3 rounded-2xl bg-secondary/60 px-4 py-3 transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{session.label}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {session.context ?? 'Weekly session'} · {formatDay(session.date)}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-sm font-semibold text-teal-300">{session.volume} reps</p>
+          <p className="mt-0.5 flex items-center justify-end gap-1 text-xs text-muted-foreground">
+            <Clock className="h-3 w-3" aria-hidden />
+            {formatDuration(session.durationSeconds)}
+            <ChevronRight className="h-4 w-4 text-muted-foreground/60" aria-hidden />
+          </p>
+        </div>
+      </Link>
     </li>
   )
 }
 
-export default function SessionHistory({ sessions }: { sessions: ProfileHistorySession[] }) {
+export default function SessionHistory({
+  sessions,
+  onRowActivate,
+}: {
+  sessions: ProfileHistorySession[]
+  onRowActivate?: () => void
+}) {
   if (sessions.length === 0) {
     return (
       <section aria-labelledby="history-heading" className="rounded-3xl bg-card p-6 text-center">
@@ -76,7 +98,11 @@ export default function SessionHistory({ sessions }: { sessions: ProfileHistoryS
       </h2>
       <ul role="list" className="mt-4 space-y-2">
         {sessions.map((session, i) => (
-          <SessionRow key={`${session.date}-${session.dayId}-${i}`} session={session} />
+          <SessionRow
+            key={`${session.date}-${session.dayId}-${i}`}
+            session={session}
+            onActivate={onRowActivate ?? (() => {})}
+          />
         ))}
       </ul>
     </section>

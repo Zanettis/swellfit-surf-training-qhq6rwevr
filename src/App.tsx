@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from '@/hooks/use-auth'
 import Coach from './pages/Coach'
 import Explore from './pages/Explore'
 import Profile from './pages/Profile'
+import SessionDetail from './pages/SessionDetail'
 import Auth from './pages/Auth'
 import NotFound from './pages/NotFound'
 import Onboarding from './pages/Onboarding'
@@ -58,6 +59,7 @@ function SessionGate() {
           <Route path="/" element={<Coach />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/history/:id" element={<SessionDetail />} />
         </Route>
         <Route path="/auth" element={<Navigate to="/" replace />} />
         {/* Player and CheckIn are fixed overlays driven by Coach state (Coach.tsx),
@@ -76,6 +78,7 @@ function SessionGate() {
           <Route path="/" element={<Coach />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/history/:id" element={<SessionDetail />} />
         </Route>
         <Route path="/auth" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />

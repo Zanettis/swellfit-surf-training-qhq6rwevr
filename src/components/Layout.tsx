@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { BottomTabBar } from './BottomTabBar'
+import { takeScrollFor } from '@/lib/scroll-restore'
 
 export default function Layout() {
   const { pathname } = useLocation()
@@ -10,6 +11,14 @@ export default function Layout() {
   useEffect(() => {
     if (lastPath.current === pathname) return
     lastPath.current = pathname
+    // Back from a detail sheet: restore the saved list position instead of the
+    // top jump. The entry is consumed, so a later unrelated visit starts at top.
+    const saved = takeScrollFor(pathname)
+    if (saved != null) {
+      window.scrollTo({ top: saved, behavior: 'instant' })
+      mainRef.current?.focus({ preventScroll: true })
+      return
+    }
     window.scrollTo({ top: 0, behavior: 'instant' })
     mainRef.current?.focus({ preventScroll: true })
   }, [pathname])

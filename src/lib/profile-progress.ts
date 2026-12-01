@@ -12,10 +12,13 @@
 
 import { loadWorkoutHistory } from '@/lib/storage'
 import { PROGRAMS } from '@/data/programs'
-import type { DayId, SurfSubMode } from '@/data/player-types'
+import type { DayId, SurfSubMode, FeelOption, JointCheck } from '@/data/player-types'
 import { DAY_LABELS, SURF_SUBMODE_LABELS } from '@/data/player-types'
 
 export interface ProfileHistorySession {
+  /** The history row's id (uuid, or a synthetic 'pending:n' when queued) —
+   * the session-detail screen keys on it. */
+  id: string
   /** ISO date (YYYY-MM-DD) the workout happened. */
   date: string
   /** Raw day_id: 'S1'..'S4', 'pre'/'post', or 'PROGRAM:<pid>:<sid>'. */
@@ -28,6 +31,10 @@ export interface ProfileHistorySession {
   durationSeconds: number
   /** False for rows still queued offline (they also live in the pending ops). */
   isProgram: boolean
+  /** The check-in pill, null when the session was saved without a rating. */
+  feel: FeelOption | null
+  /** Joints flagged at check-in (empty when none). */
+  joints: JointCheck[]
 }
 
 /** A calendar day cell: whether the user trained, and how heavy the day was. */
@@ -80,13 +87,15 @@ export function sessionLabel(dayId: string): { label: string; context: string | 
 /**
  * The user's workout history, newest first, shaped for the Profile tab.
  * Supabase first (via loadWorkoutHistory), the offline queue's rows merged in
- * by the same call — never a second mirror.
+ * by the same call — never a second mirror. Each row keeps its history `id`
+ * (uuid or synthetic 'pending:n') so tapping a session can open its detail.
  */
 export async function loadProfileHistory(limit = 200): Promise<ProfileHistorySession[]> {
   const rows = await loadWorkoutHistory(limit)
   return rows.map((row) => {
     const { label, context } = sessionLabel(row.slotId)
     return {
+      id: row.id,
       date: row.date,
       dayId: row.slotId,
       label,
@@ -94,6 +103,8 @@ export async function loadProfileHistory(limit = 200): Promise<ProfileHistorySes
       volume: row.volume ?? 0,
       durationSeconds: row.durationSeconds ?? 0,
       isProgram: row.slotId.startsWith('PROGRAM:'),
+      feel: row.feel ?? null,
+      joints: row.joints ?? [],
     }
   })
 }
