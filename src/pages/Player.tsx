@@ -21,6 +21,8 @@ import { RefreshCw } from 'lucide-react'
 import { SwapSheet } from '@/components/player/SwapSheet'
 import { PlayerStage } from '@/components/player/PlayerStage'
 import { RestOverlay } from '@/components/player/RestOverlay'
+import { TermInfo } from '@/components/glossary/TermInfo'
+import { useEducatorPause } from '@/hooks/use-educator-pause'
 import { RepLogSheet } from '@/components/player/RepLogSheet'
 import { useWorkoutEngine } from '@/hooks/use-workout-engine'
 import { useRepLogging, type SessionRepLogs } from '@/hooks/use-rep-logging'
@@ -152,6 +154,10 @@ export function Player({
   )
   const engineRef = useRef(engine)
   engineRef.current = engine
+
+  // Golden rule: any educator (glossary sheet, exercise accordion) opened during
+  // a live workout pauses the engine; closing it resumes the clock.
+  const educatorPause = useEducatorPause(engine)
 
   // Rep-set logging: pause the engine while the sheet is up, persist the
   // confirmed reps, resume the count-up where it was on cancel.
@@ -406,6 +412,8 @@ export function Player({
                   </span>
                 </span>
               ))}
+              {/* Glossary (i): explains the phase; pauses the clock while open */}
+              <TermInfo term={currentPhase} onOpenChange={educatorPause} />
             </p>
           )}
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/50 tabular-nums">
@@ -451,6 +459,7 @@ export function Player({
             entersMain={restEntersMain}
             onAddRest={() => engine.addRest(15)}
             onSkipRest={engine.skipRest}
+            onDetailOpenChange={educatorPause}
             onSwap={() => {
               if (engine.next) openSwap()
             }}
@@ -459,6 +468,13 @@ export function Player({
           <>
             <h2 className="text-center text-2xl font-bold tracking-tight">{current.name}</h2>
             <p className="mt-1 line-clamp-2 text-center text-sm text-white/50">{current.surfCue}</p>
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-white/50">
+              {current.type === 'time' ? 'Timed set' : 'Rep-based set'}
+              <TermInfo
+                term={current.type === 'time' ? 'timed' : 'reps'}
+                onOpenChange={educatorPause}
+              />
+            </p>
 
             {/* shrink-0: the media box keeps its size instead of being crushed
                 or pushed off-viewport by the tall timer + buttons below */}
