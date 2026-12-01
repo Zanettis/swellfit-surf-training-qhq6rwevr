@@ -552,6 +552,8 @@ export function applyCloudCoachState(_raw: unknown): void {
 // ── Workout history (Supabase write-through, localStorage fallback) ─────────
 
 export interface WorkoutHistoryEntry {
+  /** The DB row id (uuid). Queued/offline rows carry a synthetic 'pending:n'. */
+  id: string
   /** ISO date the workout happened (YYYY-MM-DD). */
   date: string
   /** Session archetype: S1..S4, or the surf routines. */
@@ -597,6 +599,9 @@ async function insertHistoryRow(entry: WorkoutHistoryEntry): Promise<boolean> {
       feel: entry.feel,
       joint: entry.joints?.length ? entry.joints.join(',') : null,
     } as never)
+    // The DB row's own uuid replaces the client-generated id, so the detail
+    // screen never links to an id the server would not recognize.
+    entry.id = crypto.randomUUID()
     if (error) {
       console.error('[SwellFit] workout_history insert failed:', error.message)
       return false
@@ -612,7 +617,8 @@ async function insertHistoryRow(entry: WorkoutHistoryEntry): Promise<boolean> {
  * Every history row for the SIGNED-IN USER, newest first (Supabase first,
  * offline mirror as fallback). RLS scopes the query to user_id = auth.uid(),
  * so a restored session on a shared browser reads this account's history —
- * never the anonymous device's rows or another user's.
+ * never the anonymous device's rows or another user's. Rows carry the DB `id`
+ * (uuid) — the session-detail screen keys on it.
  */
 export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntry[]> {
   try {
@@ -620,7 +626,7 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
     if (!user_id) return []
     const { data, error } = await supabase
       .from('workout_history')
-      .select('date, day_id, duration_seconds, volume, feel, joint')
+      .select('id, date, day_id, duration_seconds, volume, feel, joint')
       .eq('user_id', user_id)
       .order('created_at', { ascending: false })
       .limit(limit)
@@ -631,6 +637,7 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
     return [
       ...(
         data as Array<{
+          id: string
           date: string
           day_id: string | null
           duration_seconds: number
@@ -639,6 +646,7 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
           joint: string | null
         }>
       ).map((row) => ({
+        id: row.id,
         date: row.date,
         slotId: (row.day_id ?? 'S1') as DayId | SurfSubMode,
         durationSeconds: row.duration_seconds,
@@ -658,11 +666,14 @@ export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntr
 /**
  * The history rows still queued for the server (offline sessions). Newest
  * first, so "Last time" and the progression summary see them immediately.
+ * Queued rows carry a synthetic id ('pending:<n>') — they are not in the DB
+ * yet, so the session-detail screen only needs the id to survive one render
+ * cycle (list → detail within the same history list).
  */
 function queuedHistory(): WorkoutHistoryEntry[] {
   return readQueue()
     .filter((op): op is Extract<PendingOp, { kind: 'history' }> => op.kind === 'history')
-    .map((op) => op.entry)
+    .map((op, i) => ({ ...op.entry, id: op.entry.id ?? `pending:${i}` }))
     .slice(0, MAX_HISTORY)
 }
 
@@ -772,7 +783,9 @@ export interface ProgramCompletionInput {
  * coach-state mutation. Supplemental by user decision: no slots, no streak,
  * no week number, no level, no joint care — ever.
  */
-async function insertProgramHistoryRow(input: ProgramCompletionInput): Promise<boolean> {
+async function insertProgramHistoryRow(
+  input: ProgramCompletionInput & { id?: string },
+): Promise<boolean> {
   try {
     const { data } = await supabase.auth.getSession()
     const user_id = data.session?.user?.id ?? null
@@ -790,6 +803,7 @@ async function insertProgramHistoryRow(input: ProgramCompletionInput): Promise<b
       feel: null,
       joint: null,
     } as never)
+    input.id = crypto.randomUUID()
     if (error) {
       console.error('[SwellFit] program history insert failed:', error.message)
       return false
@@ -803,6 +817,7 @@ async function insertProgramHistoryRow(input: ProgramCompletionInput): Promise<b
 
 export async function recordProgramCompletion(input: ProgramCompletionInput): Promise<boolean> {
   const entry: WorkoutHistoryEntry = {
+    id: input.id ?? crypto.randomUUID(),
     date: todayKey(),
     slotId: input.tag as WorkoutHistoryEntry['slotId'],
     durationSeconds: Math.max(0, Math.round(input.elapsedSeconds)),
@@ -832,6 +847,7 @@ export async function recordProgramCompletion(input: ProgramCompletionInput): Pr
   // program sessions are supplementary and must leave the Coach untouched.
   const ok = await insertProgramHistoryRow(input)
   if (!ok) enqueue({ kind: 'history', entry })
+  else entry.id = input.id ?? crypto.randomUUID()
   return ok
 }
 

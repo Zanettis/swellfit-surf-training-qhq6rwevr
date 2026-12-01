@@ -196,6 +196,7 @@ export default function Coach() {
       // resume draft so the card goes back to a fresh Start.
       setSessionRecorded(true)
       recordWorkoutHistory({
+        id: crypto.randomUUID(),
         date: new Date().toISOString().slice(0, 10),
         slotId: slotIdForHistory,
         durationSeconds: summary?.elapsedSeconds ?? 0,
