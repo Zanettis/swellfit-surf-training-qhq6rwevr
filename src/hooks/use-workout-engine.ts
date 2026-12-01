@@ -71,7 +71,15 @@ function clone<T>(value: T): T {
 
 export function useWorkoutEngine(
   input: PlayerSession,
-  opts: { soundOn: boolean; onFinish: () => void; startIndex?: number },
+  opts: {
+    soundOn: boolean
+    onFinish: () => void
+    startIndex?: number
+    /** 1-based set to open on (resume drafts) — clamped to the exercise's sets. */
+    startSet?: number
+    /** Training seconds already banked by an interrupted earlier run. */
+    startElapsedSeconds?: number
+  },
 ): WorkoutEngine {
   const { soundOn, onFinish } = opts
 
@@ -82,12 +90,15 @@ export function useWorkoutEngine(
   const [exerciseIndex, setExerciseIndex] = useState(() =>
     Math.min(Math.max(0, opts.startIndex ?? 0), Math.max(0, input.exercises.length - 1)),
   )
-  const [setNumber, setSetNumber] = useState(1)
+  const [setNumber, setSetNumber] = useState(() => {
+    const ex = input.exercises[exerciseIndex]
+    return Math.min(Math.max(1, opts.startSet ?? 1), Math.max(1, ex?.sets ?? 1))
+  })
   const [phase, setPhase] = useState<Phase>('work')
   const [total, setTotal] = useState(() => blockLength(input.exercises[exerciseIndex]))
   const [remaining, setRemaining] = useState(total)
   const [running, setRunning] = useState(true)
-  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [elapsedSeconds, setElapsedSeconds] = useState(() => opts.startElapsedSeconds ?? 0)
   const [blockElapsed, setBlockElapsed] = useState(0)
 
   // Elapsed-time anchors for the count-up: when the current block started
@@ -96,7 +107,7 @@ export function useWorkoutEngine(
   const blockSpentRef = useRef(0)
   // Training-time anchors (same pattern): total elapsed, pause-excluded.
   const elapsedStartRef = useRef(Date.now())
-  const elapsedSpentRef = useRef(0)
+  const elapsedSpentRef = useRef(opts.startElapsedSeconds ?? 0)
 
   const deadlineRef = useRef(Date.now() + total * MS_PER_SEC)
   const lastLeftRef = useRef(total)

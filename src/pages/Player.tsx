@@ -1,8 +1,11 @@
 // Full-screen guided workout player (Stage 2). Owns the engine hook, top bar
 // with segmented progress + controls, work/rest stages, swap sheet and the
-// "End Session Early?" confirmation.
+// "End Session Early?" confirmation. Bloco 1 additions: mid-session resume
+// (draft saved on exit and on every completed set), pause-when-overlaid
+// golden rule for the end-early dialog, and an honest completion summary
+// (real completed counts, factual copy when the run was skipped through).
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -22,18 +25,62 @@ import { RepLogSheet } from '@/components/player/RepLogSheet'
 import { useWorkoutEngine } from '@/hooks/use-workout-engine'
 import { useRepLogging, type SessionRepLogs } from '@/hooks/use-rep-logging'
 import { loadRepHistory, type RepLogEntry } from '@/lib/storage'
+import { saveResumeDraft, clearResumeDraft } from '@/lib/session-resume'
 import { cn } from '@/lib/utils'
 import type { CoachSession, PhaseName } from '@/data/player-types'
 import { PHASE_LABELS } from '@/data/player-types'
+
+/**
+ * Count what the session REALLY did, from the engine position and the rep
+ * logs written when each set happened — NOT the planned session. Drives the
+ * "End Session Early?" copy and the completion summary.
+ */
+function countCompleted(
+  exerciseIndex: number,
+  setNumber: number,
+  phase: 'work' | 'rest' | 'done',
+  sessionLogs: SessionRepLogs,
+  exercises: { id: string; sets: number; type: string }[],
+): { sets: number; exercises: number } {
+  // Sets completed: everything strictly before the engine cursor (works for
+  // timed sets too — goNext/completeSet moved the cursor), plus the set that
+  // just logged reps when its sheet is open.
+  const setsBefore =
+    exercises.slice(0, exerciseIndex).reduce((a, e) => a + e.sets, 0) +
+    (phase === 'done' ? 0 : setNumber - 1)
+  // Rep logs only exist for loggable sets, so reconcile: the honest count is
+  // the higher of the cursor-derived count and the logged-set count (the
+  // cursor advances on timed sets that never log).
+  const loggedDistinct = new Set(sessionLogs.map((l) => `${l.exerciseId}|${l.setIndex}`)).size
+  const sets = Math.max(setsBefore, loggedDistinct)
+  // Exercises: an exercise is complete when its LAST set is behind the cursor.
+  let exerciseCount = 0
+  let cursor = 0
+  for (const e of exercises) {
+    if (phase === 'done' || cursor + e.sets <= setsBefore) exerciseCount++
+    cursor += e.sets
+  }
+  return { sets, exercises: exerciseCount }
+}
 
 interface PlayerProps {
   session: CoachSession | null
   /** Which exercise (0-based) the session should open on. */
   startIndex?: number
+  /** 1-based set to open on (resume drafts). */
+  startSet?: number
+  /** Training seconds already banked by an interrupted earlier run. */
+  startElapsedSeconds?: number
+  /** Stable identity for the resume draft ('S1'.. / 'PROGRAM:x:y'). */
+  sessionKey?: string
+  /** True once the parent has actually recorded the finished session —
+      clears the resume draft so the card goes back to a fresh Start. */
+  completed?: boolean
   onExit: () => void
   onComplete: (summary: {
     elapsedSeconds: number
     exerciseCount: number
+    setCount: number
     /** Reps logged THIS session, in memory — the history row's volume source. */
     sessionRepLogs: SessionRepLogs
   }) => void
@@ -45,11 +92,25 @@ function formatClock(totalSeconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
-export function Player({ session, startIndex, onExit, onComplete }: PlayerProps) {
+export function Player({
+  session,
+  startIndex,
+  startSet,
+  startElapsedSeconds = 0,
+  sessionKey,
+  completed = false,
+  onExit,
+  onComplete,
+}: PlayerProps) {
   const [soundOn, setSoundOn] = useState(true)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [swapOpen, setSwapOpen] = useState(false)
   const swapWasRunningRef = useRef(false)
+  const confirmWasRunningRef = useRef(false)
+  // Live rep logs of THIS run — kept in a ref so handleSetComplete (below)
+  // can persist the resume draft with the freshest list without waiting for
+  // the confirm flow to bubble it up through state.
+  const sessionLogsRef = useRef<SessionRepLogs>([])
 
   const engine = useWorkoutEngine(
     session ?? {
@@ -63,6 +124,8 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
     {
       soundOn,
       startIndex,
+      startSet,
+      startElapsedSeconds,
       onFinish: () => {
         // ONLY onComplete here: it switches the Coach to the check-in screen,
         // which is where the session is recorded (history + streak). Calling
@@ -70,10 +133,19 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
         // same batched tick, so the check-in — and with it the whole
         // workout-history write — never happened. onExit stays for the
         // "End Session Early" path, which is its real job.
+        const logs = repLogRef.current?.takeSessionLogs() ?? []
+        const counts = countCompleted(
+          engineRef.current.exerciseIndex,
+          engineRef.current.setNumber,
+          'done',
+          logs,
+          engineRef.current.session.exercises,
+        )
         onComplete({
           elapsedSeconds: engineRef.current?.elapsedSeconds ?? 0,
-          exerciseCount: session?.exercises.length ?? 0,
-          sessionRepLogs: repLogRef.current?.takeSessionLogs() ?? [],
+          exerciseCount: counts.exercises,
+          setCount: counts.sets,
+          sessionRepLogs: logs,
         })
       },
     },
@@ -127,10 +199,95 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
     [engineRef, repLog],
   )
 
+  // Persist the mid-session draft so the next entry into this session offers
+  // "Continue Workout" (Coach slot AND Explore program both pass sessionKey).
   const handleExit = useCallback(() => {
+    confirmWasRunningRef.current = false // ending: never resume on close
     setConfirmOpen(false)
+    const eng = engineRef.current
+    if (sessionKey) {
+      const counts = countCompleted(
+        eng.exerciseIndex,
+        eng.setNumber,
+        eng.phase,
+        sessionLogsRef.current,
+        eng.session.exercises,
+      )
+      saveResumeDraft({
+        key: sessionKey,
+        title: eng.session.title,
+        exerciseIndex: eng.exerciseIndex,
+        setNumber: eng.setNumber,
+        elapsedSeconds: eng.elapsedSeconds,
+        completedBlocks: counts.sets,
+        totalBlocks: eng.session.exercises.reduce((a, e) => a + e.sets, 0),
+        savedAt: new Date().toISOString(),
+      })
+    }
     onExit()
-  }, [onExit])
+  }, [onExit, sessionKey])
+
+  // Save the draft after EVERY completed set too — a tab killed without the
+  // exit dialog still resumes (the exit path above covers the polite case).
+  useEffect(() => {
+    if (!sessionKey) return
+    const eng = engineRef.current
+    if (eng.phase === 'done') return
+    if (eng.exerciseIndex === 0 && eng.setNumber === 1) return
+    const counts = countCompleted(
+      eng.exerciseIndex,
+      eng.setNumber,
+      eng.phase,
+      sessionLogsRef.current,
+      eng.session.exercises,
+    )
+    saveResumeDraft({
+      key: sessionKey,
+      title: eng.session.title,
+      exerciseIndex: eng.exerciseIndex,
+      setNumber: eng.setNumber,
+      elapsedSeconds: eng.elapsedSeconds,
+      completedBlocks: counts.sets,
+      totalBlocks: eng.session.exercises.reduce((a, e) => a + e.sets, 0),
+      savedAt: new Date().toISOString(),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionKey, engine.exerciseIndex, engine.setNumber, engine.phase])
+
+  // Real completion (the check-in flow fired): the draft is obsolete — if it
+  // survived, the next entry into this slot would offer "Continue Workout"
+  // for a session that is already logged as done.
+  useEffect(() => {
+    if (!sessionKey) return
+    if (!completed) return
+    clearResumeDraft(sessionKey)
+  }, [sessionKey, completed])
+
+  // Golden rule: nothing overlays a running timer. The "End Session Early?"
+  // dialog must pause the engine while it's up, exactly like the swap sheet —
+  // the countdown used to keep draining behind it.
+  useEffect(() => {
+    if (!confirmOpen) return
+    if (engine.phase === 'done') return
+    confirmWasRunningRef.current = engine.running
+    if (engine.running) engine.toggleRunning()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmOpen])
+
+  // Resume on close, only if the run was live before the dialog opened and
+  // the user did NOT choose to end the session (handleExit closed the dialog
+  // first — keep the pause in that case, the Player is unmounting anyway).
+  // handleExit clears confirmWasRunningRef BEFORE closing, so the "Keep
+  // Training" path (and Escape, which lands here too) is the only one that
+  // resumes the clock — the End Session path just unmounts the Player.
+  const closeConfirm = useCallback(
+    (open: boolean) => {
+      setConfirmOpen(open)
+      if (!open && confirmWasRunningRef.current) engine.toggleRunning()
+      confirmWasRunningRef.current = false
+    },
+    [engine],
+  )
 
   const openSwap = useCallback(() => {
     if (engine.phase !== 'done') {
@@ -226,7 +383,7 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
           variant="ghost"
           size="icon"
           aria-label="End session early"
-          onClick={() => setConfirmOpen(true)}
+          onClick={() => setConfirmOpen(true)} // the open effect pauses the engine
           className="h-10 w-10 rounded-full text-white/60 hover:bg-[#1E2633] hover:text-white"
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -447,7 +604,7 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
       </div>
 
       {/* ── End early confirmation ───────────────────────────────────── */}
-      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <Dialog open={confirmOpen} onOpenChange={closeConfirm}>
         <DialogContent className="rounded-2xl border-[#1E2633] bg-[#131820] text-white sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>End Session Early?</DialogTitle>
@@ -456,7 +613,7 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
               {Math.round(
                 ((currentBlockIndex + (resting ? 0 : 1)) / Math.max(1, totalBlocks)) * 100,
               )}
-              % through. Your progress won't be saved.
+              % through. Your progress is saved — you can continue this workout later.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col gap-2 sm:flex-col">
@@ -465,13 +622,13 @@ export function Player({ session, startIndex, onExit, onComplete }: PlayerProps)
               className="w-full rounded-full bg-[#00D1B2] font-semibold text-[#090C10] hover:bg-[#00D1B2]/90"
               onClick={handleExit}
             >
-              End Session
+              Save &amp; End Session
             </Button>
             <Button
               type="button"
               variant="outline"
               className="w-full rounded-full border-[#1E2633] bg-transparent text-white hover:bg-[#1E2633] hover:text-white"
-              onClick={() => setConfirmOpen(false)}
+              onClick={() => closeConfirm(false)}
             >
               Keep Training
             </Button>

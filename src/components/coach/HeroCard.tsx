@@ -1,18 +1,28 @@
 import type { ReactNode } from 'react'
-import { CheckCircle2, Clock, Dumbbell, SlidersHorizontal } from 'lucide-react'
+import { CheckCircle2, Clock, Dumbbell, Play, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { CoachSession } from '@/data/sessions'
+import type { ResumeDraft } from '@/lib/session-resume'
 
 interface HeroCardProps {
   session: CoachSession
   completedToday?: boolean
+  /** A saved mid-session draft for THIS slot — turns Start into Continue. */
+  resumeDraft?: ResumeDraft | null
   /** Optional Coach note rendered between the focus tags and the CTAs. */
   children?: ReactNode
   onStart: () => void
   onAdapt: () => void
 }
 
-export function HeroCard({ session, completedToday, children, onStart, onAdapt }: HeroCardProps) {
+export function HeroCard({
+  session,
+  completedToday,
+  resumeDraft,
+  children,
+  onStart,
+  onAdapt,
+}: HeroCardProps) {
   return (
     <section aria-labelledby="hero-session-title" className="overflow-hidden rounded-3xl bg-card">
       {/* Drawn-in-code ocean wave header: flat slate strokes, no gradient */}
@@ -87,13 +97,59 @@ export function HeroCard({ session, completedToday, children, onStart, onAdapt }
         </ul>
 
         {children}
+        {resumeDraft && (
+          <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
+            <div className="flex items-center justify-between text-sm font-medium">
+              <span className="text-primary">Workout in progress</span>
+              <span className="tabular-nums text-muted-foreground">
+                {Math.min(
+                  100,
+                  Math.round(
+                    (resumeDraft.completedBlocks / Math.max(1, resumeDraft.totalBlocks)) * 100,
+                  ),
+                )}
+                %
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Workout progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(
+                100,
+                Math.round(
+                  (resumeDraft.completedBlocks / Math.max(1, resumeDraft.totalBlocks)) * 100,
+                ),
+              )}
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary"
+            >
+              <div
+                className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-500"
+                style={{
+                  width: `${Math.min(100, Math.round((resumeDraft.completedBlocks / Math.max(1, resumeDraft.totalBlocks)) * 100))}%`,
+                }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {resumeDraft.completedBlocks} of {resumeDraft.totalBlocks} sets done
+            </p>
+          </div>
+        )}
         <div className="flex flex-col gap-3 pt-1">
           <Button
             size="lg"
             className="h-14 w-full rounded-2xl text-base font-semibold"
             onClick={onStart}
           >
-            Start Session
+            {resumeDraft ? (
+              <>
+                <Play className="h-5 w-5" aria-hidden="true" />
+                Continue Workout
+              </>
+            ) : (
+              'Start Session'
+            )}
           </Button>
           <Button
             type="button"

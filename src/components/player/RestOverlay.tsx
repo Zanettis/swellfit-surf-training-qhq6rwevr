@@ -1,5 +1,7 @@
-// High-contrast rest state: big countdown, +15s / Skip Rest, and an
-// "UP NEXT" preview card with a quick swap button.
+// High-contrast rest state: big countdown, a floating +15s bar as the primary
+// action (stacks per tap — the user's explicit call), Skip Rest as the
+// secondary control, and an "UP NEXT" preview card with a quick swap button.
+// Pause/Play stays on the bottom control bar, secondary to the +15s action.
 
 import { RefreshCw } from 'lucide-react'
 
@@ -42,18 +44,20 @@ export function RestOverlay({
         {String(remaining % 60).padStart(2, '0')}
       </p>
 
-      <div className="mt-6 flex items-center gap-3">
+      {/* ── Floating +15s bar: the primary rest action ─────────────────── */}
+      <button
+        type="button"
+        onClick={onAddRest}
+        className="mt-6 flex h-14 w-full max-w-xs items-center justify-center gap-2 rounded-full bg-[#00D1B2] text-lg font-semibold text-[#090C10] shadow-[0_8px_30px_rgba(0,209,178,0.35)] hover:bg-[#00D1B2]/90 motion-safe:active:scale-[0.98]"
+      >
+        +15s
+      </button>
+
+      <div className="mt-3 flex items-center gap-3">
         <Button
           type="button"
           variant="outline"
           className="rounded-full border-[#1E2633] bg-transparent text-sm font-medium text-white/80 hover:bg-[#1E2633] hover:text-white"
-          onClick={onAddRest}
-        >
-          +15s
-        </Button>
-        <Button
-          type="button"
-          className="rounded-full bg-[#00D1B2] text-sm font-semibold text-[#090C10] hover:bg-[#00D1B2]/90"
           onClick={onSkipRest}
         >
           Skip Rest

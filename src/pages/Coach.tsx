@@ -30,6 +30,7 @@ import { primeAudio } from '@/lib/sound'
 import { activeSlotIds, loadOnboardingProfile } from '@/lib/onboarding'
 import { useAuth } from '@/hooks/use-auth'
 import { hydrateServerRepLogs, hydrateServerState } from '@/lib/server-state'
+import { loadResumeDraft } from '@/lib/session-resume'
 
 /** Journey block length — Surf Trip Prep runs on an 8-week cycle, 4x/week. */
 const JOURNEY_WEEKS = 8
@@ -37,11 +38,14 @@ const JOURNEY_SESSIONS_PER_WEEK = 4
 const daysLeftOf = (week: number) => Math.max(0, (JOURNEY_WEEKS - week) * JOURNEY_SESSIONS_PER_WEEK)
 
 type Screen = 'coach' | 'player' | 'checkin'
+/** Coach-slot session identity for the resume draft — mirrors Player's draft key. */
+const coachSessionKey = (slotId: SlotId) => `coach:${slotId}`
 
 /** Which of the three screens the player finished a workout from. */
 interface Summary {
   elapsedSeconds: number
   exerciseCount: number
+  setCount: number
   slotId: SlotId
   /** Reps logged THIS session, in memory — the history row's volume source. */
   sessionRepLogs: import('@/hooks/use-rep-logging').SessionRepLogs
@@ -56,7 +60,12 @@ export default function Coach() {
   const [activeSession, setActiveSession] = useState<CoachSession | null>(null)
   const [activeSlotId, setActiveSlotId] = useState<SlotId | null>(null)
   const [startExercise, setStartExercise] = useState(0)
+  const [startSet, setStartSet] = useState<number | undefined>(undefined)
+  const [startElapsed, setStartElapsed] = useState<number | undefined>(undefined)
   const [summary, setSummary] = useState<Summary | null>(null)
+  // Flips true inside the check-in flow once recordWorkoutHistory has fired —
+  // the Player's signal to clear the resume draft for this slot.
+  const [sessionRecorded, setSessionRecorded] = useState(false)
   const [streak, setStreak] = useState(() => currentStreak())
   const [coachState, setCoachState] = useState(() => loadCoachState())
   // Free slot pick: any S1–S4 card can be tapped; the suggestion stays highlighted.
@@ -130,12 +139,21 @@ export default function Coach() {
   // restored after sign-out).
   const weeklyDone = activeSlots.filter((d) => coachState.weeklyFocusCounts[d] > 0).length
 
+  // Resume position, if this slot was interrupted mid-workout earlier. The card
+  // reads the same draft (via resumeDraft below) to show the progress bar and
+  // the "Continue Workout" button.
+  const resumeDraft = useMemo(() => loadResumeDraft(coachSessionKey(slotId)), [slotId, screen])
+  void screen // resumeDraft re-reads when returning from player/checkin
+
   const startPlayer = useCallback(
-    (exerciseIndex: number) => {
+    (exerciseIndex: number, setNumber?: number, elapsedSeconds?: number) => {
       primeAudio() // unlock Web Audio inside the user gesture
       setActiveSession(cloneSession(session))
       setActiveSlotId(slotId)
       setStartExercise(exerciseIndex)
+      setStartSet(setNumber)
+      setStartElapsed(elapsedSeconds)
+      setSessionRecorded(false)
       setScreen('player')
     },
     [session, slotId],
@@ -147,6 +165,7 @@ export default function Coach() {
     (s: {
       elapsedSeconds: number
       exerciseCount: number
+      setCount: number
       sessionRepLogs: import('@/hooks/use-rep-logging').SessionRepLogs
     }) => {
       setSummary({ ...s, slotId: activeSlotId ?? slotId })
@@ -173,6 +192,9 @@ export default function Coach() {
       // The state advance (week, slot counts, feel/joint adaptation) is saved
       // synchronously before the network call, so the coach screen can reload
       // it right away — the Supabase write finishes in the background.
+      // History row landed (or queued): the session is real now — clear the
+      // resume draft so the card goes back to a fresh Start.
+      setSessionRecorded(true)
       recordWorkoutHistory({
         date: new Date().toISOString().slice(0, 10),
         slotId: slotIdForHistory,
@@ -212,6 +234,10 @@ export default function Coach() {
       <Player
         session={activeSession}
         startIndex={startExercise}
+        startSet={startSet}
+        startElapsedSeconds={startElapsed}
+        sessionKey={coachSessionKey(activeSlotId ?? slotId)}
+        completed={sessionRecorded}
         onExit={handlePlayerExit}
         onComplete={handlePlayerComplete}
       />
@@ -265,7 +291,16 @@ export default function Coach() {
         <HeroCard
           session={session}
           completedToday={completedToday}
-          onStart={() => startPlayer(0)}
+          resumeDraft={resumeDraft}
+          onStart={() =>
+            resumeDraft
+              ? startPlayer(
+                  resumeDraft.exerciseIndex,
+                  resumeDraft.setNumber,
+                  resumeDraft.elapsedSeconds,
+                )
+              : startPlayer(0)
+          }
           onAdapt={() => setAdaptOpen(true)}
         >
           <CoachNote state={coachState} completedToday={completedToday} />

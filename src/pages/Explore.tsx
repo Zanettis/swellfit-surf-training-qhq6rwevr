@@ -99,7 +99,11 @@ export default function Explore() {
   const [view, setView] = useState<View>({ kind: 'catalog' })
   // The CoachSession handed to the fullscreen Player, with the program tag it
   // will be recorded under in workout_history.day_id.
-  const [activeRun, setActiveRun] = useState<{ session: CoachSession; tag: string } | null>(null)
+  const [activeRun, setActiveRun] = useState<{
+    session: CoachSession
+    tag: string
+    start?: { exerciseIndex: number; setNumber: number; elapsedSeconds: number }
+  } | null>(null)
 
   // Fullscreen Player: takes over the tab when a program session starts.
   useEffect(() => {
@@ -118,6 +122,7 @@ export default function Explore() {
       <ProgramPlayerRunner
         session={activeRun.session}
         tag={activeRun.tag}
+        start={activeRun.start}
         onExit={() => setActiveRun(null)}
       />
     )
@@ -132,7 +137,7 @@ export default function Explore() {
       <ProgramDetail
         program={activeProgram}
         onBack={() => setView({ kind: 'catalog' })}
-        onStart={(ps) => {
+        onStart={(ps, start) => {
           primeAudio()
           // Tag format: PROGRAM:<programId>:<sessionId> — free text in the
           // day_id column, so the history row is identifiable as a program
@@ -140,6 +145,7 @@ export default function Explore() {
           setActiveRun({
             session: buildProgramPlayerSession(activeProgram, ps),
             tag: `PROGRAM:${activeProgram.id}:${ps.id}`,
+            start,
           })
         }}
       />

@@ -19,7 +19,12 @@ export interface CheckInResult {
 }
 
 interface CheckInProps {
-  summary: { elapsedSeconds: number; exerciseCount: number }
+  summary: {
+    elapsedSeconds: number
+    exerciseCount: number
+    /** Sets ACTUALLY completed (real rep data / engine cursor) — not planned. */
+    setCount: number
+  }
   focusTags: string[]
   /** Today's rep logs resolve to names via this list. */
   exercises: PlayerExercise[]
@@ -131,6 +136,12 @@ export function CheckIn({
     return todayRows(logs, nameOf)
   }, [exercises])
 
+  // Honest header: a skipped-through run (≈1 min and/or zero logged sets) gets
+  // the factual "Short session logged" copy; a real workout keeps the
+  // celebratory one. Thresholds: <120s of wall-clock or no set completed.
+  const shortSession =
+    summary.elapsedSeconds < 120 || (summary.setCount === 0 && repRows.length === 0)
+
   const pillClass = (active: boolean) =>
     cn(
       'rounded-full border px-5 py-2.5 text-sm font-medium transition-colors',
@@ -147,8 +158,14 @@ export function CheckIn({
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#00D1B2]/15">
             <CheckCircle2 className="h-7 w-7 text-[#00D1B2]" aria-hidden="true" />
           </span>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight">Session Complete</h1>
-          <p className="mt-1 text-sm text-white/50">Nice work — here's how it went.</p>
+          <h1 className="mt-4 text-2xl font-bold tracking-tight">
+            {shortSession ? 'Session Logged' : 'Session Complete'}
+          </h1>
+          <p className="mt-1 text-sm text-white/50">
+            {shortSession
+              ? `Short session logged — ${summary.setCount} set${summary.setCount === 1 ? '' : 's'}, ${formatClock(summary.elapsedSeconds)}.`
+              : "Nice work — here's how it went."}
+          </p>
         </div>
 
         {/* Session summary card */}
