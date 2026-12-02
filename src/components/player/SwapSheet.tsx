@@ -40,13 +40,10 @@ export function SwapSheet({ exercise, open, onOpenChange, onSwap }: SwapSheetPro
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="rounded-t-2xl border-[#1E2633] bg-[#131820] px-5 pb-8 pt-3 text-white"
+        className="rounded-t-3xl border-[#1E2633] bg-[#131820] px-5 pb-8 pt-3 text-white"
       >
         <SheetHeader className="p-0 text-left">
-          <SheetTitle
-            id="swap-sheet-title"
-            className="text-sm font-semibold tracking-wide text-white"
-          >
+          <SheetTitle id="swap-sheet-title" className="text-lg font-bold tracking-tight text-white">
             Swap Exercise
           </SheetTitle>
           <SheetDescription className="text-xs text-white/50">
@@ -57,7 +54,7 @@ export function SwapSheet({ exercise, open, onOpenChange, onSwap }: SwapSheetPro
 
         <div className="mt-5 space-y-2">
           {alternatives.length === 0 && (
-            <p className="rounded-xl border border-[#1E2633] bg-[#090C10] p-4 text-sm text-white/60">
+            <p className="rounded-3xl bg-secondary p-4 text-sm text-white/60">
               No alternatives for this exercise yet.
             </p>
           )}
@@ -67,9 +64,9 @@ export function SwapSheet({ exercise, open, onOpenChange, onSwap }: SwapSheetPro
               type="button"
               onClick={() => onSwap(alt)}
               className={cn(
-                'w-full rounded-xl border border-[#1E2633] bg-[#090C10] p-4 text-left',
+                'w-full rounded-3xl bg-secondary p-4 text-left',
                 'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D1B2]',
-                'hover:border-[#00D1B2]/40',
+                'hover:bg-[#1E2633]',
               )}
             >
               <span className="flex items-start justify-between gap-3">
@@ -86,7 +83,7 @@ export function SwapSheet({ exercise, open, onOpenChange, onSwap }: SwapSheetPro
                   <Badge
                     key={tag}
                     variant="outline"
-                    className="border-[#1E2633] bg-transparent text-[10px] font-medium tracking-wide text-[#00D1B2]"
+                    className="border-[#1E2633] bg-transparent text-xs font-medium text-primary"
                   >
                     {tag}
                   </Badge>

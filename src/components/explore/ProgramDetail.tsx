@@ -165,15 +165,11 @@ export default function ProgramDetail({ program, onBack, onStart }: Props) {
 
       <div className="flex flex-col gap-4">
         {program.sessions.map((ps) => (
-          <section
-            key={ps.id}
-            className="rounded-2xl border border-border bg-card p-4"
-            aria-label={ps.title}
-          >
+          <section key={ps.id} className="rounded-3xl bg-card p-5" aria-label={ps.title}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="font-semibold">{ps.title}</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">{ps.focus}</p>
+                <h2 className="text-lg font-bold tracking-tight text-foreground">{ps.title}</h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">{ps.focus}</p>
               </div>
               <Button
                 size="sm"
@@ -191,7 +187,7 @@ export default function ProgramDetail({ program, onBack, onStart }: Props) {
                   )
                 }}
                 aria-label={`${drafts[ps.id] ? 'Continue' : 'Start'} ${ps.title}`}
-                className="shrink-0 bg-teal-400 text-black hover:bg-teal-300"
+                className="shrink-0 rounded-full bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {drafts[ps.id] ? <PlayCircle className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                 {drafts[ps.id] ? 'Continue Workout' : 'Start'}

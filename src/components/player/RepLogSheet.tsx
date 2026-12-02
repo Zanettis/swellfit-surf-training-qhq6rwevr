@@ -57,13 +57,13 @@ export function RepLogSheet({
     <Sheet open={open} onOpenChange={(o) => !o && onCancel()}>
       <SheetContent
         side="bottom"
-        className="rounded-t-2xl border-[#1E2633] bg-[#131820] px-5 pb-10 pt-3 text-white"
+        className="rounded-t-3xl border-[#1E2633] bg-[#131820] px-5 pb-10 pt-3 text-white"
       >
         <SheetHeader className="p-0 text-left">
           <SheetTitle
             ref={titleRef}
             tabIndex={-1}
-            className="text-sm font-semibold uppercase tracking-wide text-white outline-none"
+            className="text-lg font-bold tracking-tight text-white outline-none"
           >
             Log Your Reps
           </SheetTitle>
@@ -97,7 +97,7 @@ export function RepLogSheet({
             value={String(reps)}
             onChange={(e) => setType(e.target.value)}
             onFocus={(e) => e.currentTarget.select()}
-            className="h-20 w-28 rounded-2xl border border-[#1E2633] bg-[#090C10] text-center text-5xl font-bold tabular-nums text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D1B2]"
+            className="h-20 w-28 rounded-3xl bg-[#090C10] text-center text-5xl font-bold tabular-nums text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D1B2]"
           />
 
           <Button

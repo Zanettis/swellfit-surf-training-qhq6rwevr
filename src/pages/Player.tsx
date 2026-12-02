@@ -397,7 +397,7 @@ export function Player({
         <div className="flex flex-col items-center gap-1">
           {currentPhase && (
             <p
-              className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#00D1B2]"
+              className="flex items-center gap-1.5 text-xs font-medium text-primary"
               aria-label={`Current phase: ${PHASE_LABELS[currentPhase]}`}
             >
               {phases.map((p, i) => (
@@ -416,7 +416,7 @@ export function Player({
               <TermInfo term={currentPhase} onOpenChange={educatorPause} />
             </p>
           )}
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-white/50 tabular-nums">
+          <p className="text-xs font-medium text-white/50 tabular-nums">
             Exercise {engine.exerciseIndex + 1} of {engine.exerciseCount} · Set {engine.setNumber}/
             {current.sets}
           </p>
@@ -468,7 +468,7 @@ export function Player({
           <>
             <h2 className="text-center text-2xl font-bold tracking-tight">{current.name}</h2>
             <p className="mt-1 line-clamp-2 text-center text-sm text-white/50">{current.surfCue}</p>
-            <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-white/50">
+            <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-white/50">
               {current.type === 'time' ? 'Timed set' : 'Rep-based set'}
               <TermInfo
                 term={current.type === 'time' ? 'timed' : 'reps'}
@@ -534,7 +534,7 @@ export function Player({
                     className="text-3xl font-semibold tabular-nums tracking-tight text-[#00D1B2] sm:text-4xl"
                   >
                     {formatClock(engine.blockElapsed)}
-                    <span className="ml-2 align-middle text-xs font-medium uppercase tracking-widest text-white/40">
+                    <span className="ml-2 align-middle text-xs font-medium text-white/40">
                       elapsed
                     </span>
                   </p>
@@ -543,11 +543,11 @@ export function Player({
                     className="text-6xl font-bold tabular-nums tracking-tight sm:text-7xl"
                   >
                     {current.reps ?? 0}
-                    <span className="ml-2 align-middle text-base font-medium uppercase tracking-widest text-white/50">
+                    <span className="ml-2 align-middle text-base font-medium text-white/50">
                       reps
                     </span>
                     {current.perSide && (
-                      <span className="ml-1 align-middle text-base font-medium uppercase tracking-widest text-white/50">
+                      <span className="ml-1 align-middle text-base font-medium text-white/50">
                         / side
                       </span>
                     )}
@@ -561,7 +561,7 @@ export function Player({
                     Set Complete
                   </Button>
                   {lastTime && (
-                    <p className="mt-3 text-xs font-medium uppercase tracking-wide text-white/40 tabular-nums">
+                    <p className="mt-3 text-xs font-medium text-white/40 tabular-nums">
                       Last time: {lastTime.reps} reps
                     </p>
                   )}
@@ -621,7 +621,7 @@ export function Player({
 
       {/* ── End early confirmation ───────────────────────────────────── */}
       <Dialog open={confirmOpen} onOpenChange={closeConfirm}>
-        <DialogContent className="rounded-2xl border-[#1E2633] bg-[#131820] text-white sm:max-w-sm">
+        <DialogContent className="rounded-3xl border-[#1E2633] bg-[#131820] text-white sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>End Session Early?</DialogTitle>
             <DialogDescription className="text-white/60">

@@ -49,13 +49,13 @@ export function RestOverlay({
 
   return (
     <div className="flex w-full max-w-md flex-col items-center overflow-y-auto max-h-full motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
-      <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-white/40">Rest</p>
+      <p className="text-sm font-medium text-white/50">Rest</p>
       {entersMain && (
         <p
           role="status"
-          className="mt-3 rounded-full border border-[#00D1B2]/40 bg-[#00D1B2]/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#00D1B2]"
+          className="mt-3 rounded-full bg-primary/15 px-4 py-1.5 text-xs font-semibold text-primary"
         >
-          Entering Main Block
+          Entering main block
         </p>
       )}
       <p className="mt-3 text-8xl font-bold tabular-nums tracking-tight">
@@ -67,7 +67,7 @@ export function RestOverlay({
       <button
         type="button"
         onClick={onAddRest}
-        className="mt-6 flex h-14 w-full max-w-xs items-center justify-center gap-2 rounded-full bg-[#00D1B2] text-lg font-semibold text-[#090C10] shadow-[0_8px_30px_rgba(0,209,178,0.35)] hover:bg-[#00D1B2]/90 motion-safe:active:scale-[0.98]"
+        className="mt-6 flex h-14 w-full max-w-xs items-center justify-center gap-2 rounded-full bg-primary text-lg font-semibold text-primary-foreground hover:bg-primary/90 motion-safe:active:scale-[0.98]"
       >
         +15s
       </button>
@@ -96,11 +96,9 @@ export function RestOverlay({
       </div>
 
       {next && (
-        <div className="mt-10 w-full rounded-3xl border border-[#1E2633] bg-[#131820] p-5 text-left">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#00D1B2]">
-            Up Next
-          </p>
-          <p className="mt-2 text-lg font-bold text-white">{next.name}</p>
+        <div className="mt-10 w-full rounded-3xl bg-[#131820] p-5 text-left">
+          <p className="text-sm font-medium text-primary">Up next</p>
+          <p className="mt-2 text-lg font-bold tracking-tight text-white">{next.name}</p>
           <p className="mt-1 text-sm text-white/50">
             {next.type === 'time'
               ? `${next.durationSeconds ?? 45}s`
@@ -110,11 +108,7 @@ export function RestOverlay({
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {next.alternativeTags.map((tag) => (
-              <Badge
-                key={tag}
-                variant="outline"
-                className="border-[#1E2633] text-[10px] tracking-wide text-white/60"
-              >
+              <Badge key={tag} variant="outline" className="border-[#1E2633] text-xs text-white/60">
                 {tag}
               </Badge>
             ))}
@@ -129,7 +123,7 @@ export function RestOverlay({
             aria-expanded={detailOpen}
             aria-controls="rest-next-details"
             onClick={() => setDetailOpen((v) => !v)}
-            className="flex w-full items-center justify-between rounded-2xl border border-[#1E2633] bg-[#131820] px-5 py-3 text-left text-sm font-semibold text-white/80 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D1B2]"
+            className="flex w-full items-center justify-between rounded-3xl border border-[#1E2633] bg-[#131820] px-5 py-3 text-left text-sm font-semibold text-white/80 transition-colors hover:bg-[#1E2633] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00D1B2]"
           >
             <span>{detailOpen ? 'Hide exercise details' : 'Exercise details'}</span>
             <ChevronDown

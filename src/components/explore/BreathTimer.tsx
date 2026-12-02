@@ -125,14 +125,14 @@ export default function BreathTimer({ protocol, onExit }: Props) {
       <div
         role="note"
         aria-label="Breathwork safety"
-        className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200"
+        className="flex items-start gap-2 rounded-3xl bg-amber-500/10 p-4 text-xs leading-relaxed text-amber-200"
       >
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span>{BREATH_SAFETY_BANNER}</span>
       </div>
 
       <div className="mt-8 flex flex-1 flex-col items-center justify-center gap-8">
-        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+        <p className="text-sm font-medium text-muted-foreground">
           {protocol.name}
           {roundOf ? ` · Round ${roundOf}` : ''}
         </p>

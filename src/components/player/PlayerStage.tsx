@@ -39,7 +39,7 @@ export function PlayerStage({ exercise, dimmed }: StageProps) {
     <div className="relative">
       <div
         className={cn(
-          'relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#1E2633] bg-[#090C10]',
+          'relative aspect-[4/3] w-full overflow-hidden rounded-3xl bg-[#090C10]',
           'motion-safe:transition-opacity motion-safe:duration-300',
           dimmed && 'opacity-40',
         )}
@@ -69,7 +69,7 @@ export function PlayerStage({ exercise, dimmed }: StageProps) {
                 )}
               />
               <span className="absolute inset-3 rounded-full border border-[#00D1B2]/20" />
-              <span className="text-[11px] font-medium tabular-nums tracking-widest text-[#00D1B2]">
+              <span className="text-[11px] font-medium tabular-nums text-[#00D1B2]">
                 {durationLabel(exercise)}
               </span>
             </div>
@@ -77,7 +77,7 @@ export function PlayerStage({ exercise, dimmed }: StageProps) {
             {/* exercise category badge */}
             <Badge
               variant="outline"
-              className="absolute left-3 top-3 border-[#1E2633] bg-[#131820]/80 text-[10px] font-medium tracking-wide text-white/70"
+              className="absolute left-3 top-3 border-[#1E2633] bg-[#131820]/80 text-xs font-medium text-white/70"
             >
               {categoryOf(exercise)}
             </Badge>
@@ -85,7 +85,7 @@ export function PlayerStage({ exercise, dimmed }: StageProps) {
             {/* demo loop indicator */}
             <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-[#131820]/80 px-2.5 py-1">
               <span className="h-1.5 w-1.5 rounded-full bg-[#00D1B2] motion-safe:animate-pulse" />
-              <span className="text-[10px] font-medium tracking-wide text-white/60">Demo Loop</span>
+              <span className="text-[11px] font-medium text-white/60">Demo Loop</span>
             </div>
           </div>
         )}
@@ -106,7 +106,7 @@ export function PlayerStage({ exercise, dimmed }: StageProps) {
 
       {/* form cues panel */}
       {cuesOpen && (
-        <ul className="mt-3 space-y-1.5 rounded-xl border border-[#1E2633] bg-[#131820] p-4">
+        <ul className="mt-3 space-y-1.5 rounded-3xl bg-[#131820] p-4">
           {exercise.formTips.map((tip) => (
             <li key={tip} className="flex gap-2 text-xs leading-relaxed text-white/70">
               <span

@@ -45,12 +45,14 @@ function ProgramCard({ program, onOpen }: { program: Program; onOpen: () => void
     <button
       type="button"
       onClick={onOpen}
-      className="w-full rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-teal-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="w-full rounded-3xl bg-card p-4 text-left transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`Open ${program.name} — ${program.tagline}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-tight">{program.name}</h2>
+          <h2 className="text-lg font-bold leading-tight tracking-tight text-foreground">
+            {program.name}
+          </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{program.tagline}</p>
         </div>
         <Waves className={cn('h-5 w-5 shrink-0', ACCENT[program.accent])} aria-hidden />
@@ -76,12 +78,14 @@ function BreathCard({ protocol, onOpen }: { protocol: BreathProtocol; onOpen: ()
     <button
       type="button"
       onClick={onOpen}
-      className="w-full rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-teal-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="w-full rounded-3xl bg-card p-4 text-left transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`Start ${protocol.name} timer`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold leading-tight">{protocol.name}</h2>
+          <h2 className="text-lg font-bold leading-tight tracking-tight text-foreground">
+            {protocol.name}
+          </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{protocol.tagline}</p>
         </div>
         <Wind className="h-5 w-5 shrink-0 text-teal-300" aria-hidden />
@@ -196,16 +200,13 @@ export default function Explore() {
           Adaptive Sports-Science Programming — supplemental blocks that stack on top of your weekly
           plan. They don't touch your slots or streak.
         </p>
-        <div
-          className="flex w-fit rounded-full border border-border bg-secondary p-1"
-          role="tablist"
-        >
+        <div className="flex w-fit rounded-full bg-secondary p-1" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected
             onClick={() => setView({ kind: 'catalog' })}
-            className="rounded-full bg-teal-400 px-3 py-1 text-xs font-semibold text-black"
+            className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
           >
             Programs
           </button>
