@@ -19,23 +19,18 @@ export function CoachHeader({ weekly, weeklyGoal, week, daysLeft, coachLevel }: 
   return (
     <header className="flex items-start justify-between gap-4">
       <div className="flex flex-col gap-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          Surf Trip Prep
-        </p>
-        <h1 className="text-lg font-bold tracking-tight text-foreground">
+        <p className="text-sm font-medium text-muted-foreground">Surf Trip Prep</p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Week {week} · {daysLeft} Days Left
         </h1>
-        <p
-          className="text-[11px] font-medium uppercase tracking-[0.16em] text-primary/80"
-          aria-label={`Coach level ${coachLevel}`}
-        >
+        <p className="text-sm font-medium text-primary" aria-label={`Coach level ${coachLevel}`}>
           Coach Lvl {coachLevel}
         </p>
       </div>
 
       <p
         aria-label={`Sessions this week: ${weekly} of ${weeklyGoal}`}
-        className="mt-0.5 flex shrink-0 items-center rounded-full border border-border bg-card px-3 py-1.5 text-sm font-semibold tabular-nums text-foreground"
+        className="mt-0.5 flex shrink-0 items-center rounded-full bg-primary/15 px-3.5 py-1.5 text-sm font-semibold tabular-nums text-primary"
       >
         <span className={cn(weekly >= weeklyGoal && 'text-primary')}>{weekly}</span>
         <span className="text-muted-foreground">/{weeklyGoal}</span>

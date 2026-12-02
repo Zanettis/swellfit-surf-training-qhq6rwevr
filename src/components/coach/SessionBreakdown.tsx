@@ -108,20 +108,16 @@ export function SessionBreakdown({ exercises, onSelect }: SessionBreakdownProps)
 
   return (
     <section aria-labelledby="session-breakdown-title" className="flex flex-col gap-4">
-      <h2
-        id="session-breakdown-title"
-        className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground"
-      >
+      <h2 id="session-breakdown-title" className="text-sm font-medium text-muted-foreground">
         Session breakdown ({exercises.length} exercises)
       </h2>
 
       {groups ? (
         groups.map((group) => (
           <div key={group.phase} className="flex flex-col gap-2.5">
-            <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-primary">
+            <p className="flex items-center gap-2 text-xs font-medium text-primary">
               {PHASE_LABELS[group.phase]}
               <TermInfo term={group.phase} />
-              <span className="h-px flex-1 bg-border" aria-hidden="true" />
               <span className="tabular-nums text-muted-foreground/70">{group.items.length}</span>
             </p>
             <ul className="flex flex-col gap-3">

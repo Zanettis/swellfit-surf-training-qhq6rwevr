@@ -53,9 +53,7 @@ export function HeroCard({
 
       <div className="flex flex-col gap-5 p-6">
         <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-            {session.description}
-          </p>
+          <p className="text-sm font-medium text-muted-foreground">{session.description}</p>
           <h2 id="hero-session-title" className="text-2xl font-bold leading-tight tracking-tight">
             {session.title}
           </h2>
@@ -65,7 +63,7 @@ export function HeroCard({
               role="status"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Completed Today ✓
+              Completed Today
             </p>
           )}
         </div>
@@ -89,7 +87,7 @@ export function HeroCard({
           {session.focusTags.map((tag) => (
             <li
               key={tag}
-              className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-foreground"
+              className="rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary"
             >
               {tag}
             </li>
@@ -98,7 +96,7 @@ export function HeroCard({
 
         {children}
         {resumeDraft && (
-          <div className="rounded-2xl border border-primary/30 bg-primary/10 p-4">
+          <div className="rounded-3xl bg-primary/10 p-4">
             <div className="flex items-center justify-between text-sm font-medium">
               <span className="text-primary">Workout in progress</span>
               <span className="tabular-nums text-muted-foreground">
@@ -139,7 +137,7 @@ export function HeroCard({
         <div className="flex flex-col gap-3 pt-1">
           <Button
             size="lg"
-            className="h-14 w-full rounded-2xl text-base font-semibold"
+            className="h-14 w-full rounded-full text-base font-semibold"
             onClick={onStart}
           >
             {resumeDraft ? (
@@ -154,7 +152,7 @@ export function HeroCard({
           <Button
             type="button"
             variant="secondary"
-            className="h-12 w-full gap-2 rounded-2xl font-medium"
+            className="h-12 w-full gap-2 rounded-full font-medium"
             onClick={onAdapt}
           >
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -165,3 +163,5 @@ export function HeroCard({
     </section>
   )
 }
+
+export default HeroCard

@@ -45,10 +45,7 @@ export function CoachNote({ state, completedToday, className }: CoachNoteProps) 
   void loadAllRepHistory // keep the storage import honest for future note cues
   return (
     <div
-      className={cn(
-        'flex items-start gap-2.5 rounded-2xl border border-border bg-secondary/60 p-3.5',
-        className,
-      )}
+      className={cn('flex items-start gap-2.5 rounded-3xl bg-secondary p-4', className)}
       role="note"
       aria-label="Coach note"
     >

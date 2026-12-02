@@ -58,13 +58,8 @@ export function WeekSlotBar({
   return (
     <section aria-label="This week's training days" className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          This Week
-        </h2>
-        <p
-          className="text-[11px] font-medium tabular-nums text-muted-foreground"
-          aria-live="polite"
-        >
+        <h2 className="text-sm font-medium text-muted-foreground">This Week</h2>
+        <p className="text-xs font-medium tabular-nums text-muted-foreground" aria-live="polite">
           {completedToday ? 'Session done today · ' : ''}
           {remaining} {remaining === 1 ? 'day' : 'days'} left
         </p>
@@ -94,12 +89,12 @@ export function WeekSlotBar({
                 aria-label={`${label}: ${stateText}`}
                 onClick={() => onSelectSlot(day)}
                 className={cn(
-                  'flex w-full flex-col gap-1.5 rounded-2xl border p-2.5 text-left transition-colors duration-200 motion-reduce:transition-none',
+                  'flex w-full flex-col gap-1.5 rounded-3xl p-2.5 text-left transition-colors duration-200 motion-reduce:transition-none',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]',
-                  status === 'done' && 'border-primary/40 bg-primary/10',
-                  status === 'today' && 'border-border bg-card',
-                  status === 'future' && 'border-border/60 bg-card/50',
-                  selected && 'border-[#00D1B2] ring-1 ring-[#00D1B2]',
+                  status === 'done' && 'bg-primary/15',
+                  status === 'today' && 'bg-card',
+                  status === 'future' && 'bg-card/50',
+                  selected && 'bg-primary/15 ring-1 ring-primary',
                 )}
               >
                 <div className="flex items-center justify-between">
@@ -120,7 +115,7 @@ export function WeekSlotBar({
                       aria-hidden="true"
                       className={cn(
                         'h-2 w-2 rounded-full',
-                        status === 'today' ? 'bg-[#00D1B2]' : 'bg-white/15',
+                        status === 'today' ? 'bg-primary' : 'bg-muted-foreground/30',
                       )}
                     />
                   )}
