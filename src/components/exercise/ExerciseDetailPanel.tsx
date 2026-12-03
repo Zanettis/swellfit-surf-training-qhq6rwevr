@@ -1,11 +1,14 @@
 // Expandable exercise detail: short description, prescribed dose, execution tips,
-// target muscles and a reserved video slot (tutorial footage is not produced yet,
-// so the slot shows a placeholder instead of a broken <video>).
+// target muscles and the tutorial video slot. The video URL is derived from the
+// exercise id by convention (exercise-videos bucket, <id>.mp4) and the player
+// mounts ONLY here, i.e. while the detail panel is open — never in lists.
 
 import { TermInfo } from '@/components/glossary/TermInfo'
 import { Badge } from '@/components/ui/badge'
 import type { ExerciseType } from '@/data/player-types'
 import { targetMusclesOf } from '@/lib/exercise-info'
+import { exerciseVideoUrl } from '@/lib/exercise-video'
+import { ExerciseVideo } from '@/components/exercise/ExerciseVideo'
 
 export interface ExerciseDetailPanelProps {
   id?: string
@@ -14,7 +17,8 @@ export interface ExerciseDetailPanelProps {
   dose: string
   surfCue?: string
   formTips?: string[]
-  /** Tutorial footage. Undefined/placeholder today → the reserved slot renders instead. */
+  /** Optional explicit video URL. When absent, the URL is derived from `id`
+   * by convention (exercise-videos bucket, <id>.mp4). */
   videoUrl?: string
   onEducatorOpenChange?: (open: boolean) => void
 }
@@ -38,8 +42,10 @@ export function ExerciseDetailPanel({
       aria-label={`${name} details`}
       className="space-y-4 rounded-3xl border border-[#1E2633] bg-[#131820] p-4 text-left text-white"
     >
-      {/* Video slot: real footage when videoUrl exists, reserved placeholder
-          otherwise (never a broken <video> — no URL is live yet). */}
+      {/* Video slot: the tutorial is served from the exercise-videos bucket by
+          convention (<id>.mp4). The <video> mounts only while this panel is
+          open, and a missing file (404 on play) falls back to the placeholder
+          silently — never a broken player. */}
       {videoUrl ? (
         <video
           className="aspect-video w-full rounded-2xl border border-[#1E2633] bg-[#090C10] object-cover"
@@ -49,8 +55,10 @@ export function ExerciseDetailPanel({
           muted
           playsInline
         />
+      ) : id ? (
+        <ExerciseVideo key={id} src={exerciseVideoUrl(id)} name={name} />
       ) : (
-        <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#1E2633] bg-[#090C10]">
+        <div className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#1E2633] bg-[#090C10]">
           <p className="text-xs font-medium tracking-wide text-white/40">Video tutorial</p>
           <p className="text-[11px] text-white/30">Coming soon</p>
         </div>

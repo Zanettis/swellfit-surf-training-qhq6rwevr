@@ -89,7 +89,7 @@ export function SessionBreakdown({ exercises, onSelect }: SessionBreakdownProps)
         {isOpen && (
           <div className="flex flex-col gap-3 pb-1">
             <ExerciseDetailPanel
-              id={panelId}
+              id={exercise.id}
               name={exercise.name}
               type={exercise.type}
               dose={exercise.dose}

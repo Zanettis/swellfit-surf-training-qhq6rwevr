@@ -179,11 +179,13 @@ function ExerciseRow({
         <div id={panelId} className="flex flex-col gap-3 pb-1">
           {exercise.resolved ? (
             <ExerciseDetailPanel
+              id={exercise.resolved.id}
               name={exercise.resolved.name}
               type={exercise.resolved.type}
               dose={exercise.resolved.dose}
               surfCue={exercise.resolved.surfCue}
               formTips={exercise.resolved.formTips}
+              videoUrl={exercise.resolved.videoUrl}
             />
           ) : null}
 

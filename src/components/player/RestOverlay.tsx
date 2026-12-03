@@ -137,7 +137,7 @@ export function RestOverlay({
           {detailOpen && (
             <div className="mt-3">
               <ExerciseDetailPanel
-                id="rest-next-details"
+                id={next.id}
                 name={next.name}
                 type={next.type}
                 dose={next.dose}
