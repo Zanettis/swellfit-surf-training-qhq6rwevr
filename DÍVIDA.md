@@ -19,14 +19,14 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Gatilho de saída:** a primeira entrega aprovada pelo dono. Publicar deixa de ser opcional a partir dela.
 - **Responsável:** Sistemas (construtor), com aprovação do Pedro.
 
-### D02 — `.env` versionado em repositório público
+### D06 — `.env` recriado na árvore do Skip
 
 - **Data:** 2026-12-26
-- **O que foi cortado:** o `.gitignore` ignora `.env*` e depois força o rastreio com `!.env`. O arquivo com URL e publishable key está no GitHub público.
-- **Por quê:** conveniência de setup na criação do projeto pelo Skip.
-- **Risco hoje:** baixo — a chave é `publishable`, pública por desenho. **Risco amanhã:** alto — o mesmo arquivo é o lugar natural para uma chave de serviço, e ela vazaria do mesmo jeito.
-- **Gatilho de saída:** imediato, na primeira mudança que tocar configuração. Remover o `!.env`, tirar o arquivo do índice (`git rm --cached`) e documentar as variáveis no README.
-- **Responsável:** Sistemas.
+- **O que foi cortado:** a plataforma do Skip recria o `.env` na árvore de trabalho e bloqueia sua remoção (`preventAI` inclui `.env*`). O arquivo não é mais rastreado pelo Git, mas continua existindo no ambiente de build.
+- **Por quê:** proteção da plataforma, não escolha do projeto.
+- **Risco:** baixo — o arquivo não vai mais para o repositório, que era o risco real. Ele sobrevive apenas dentro do Skip, que já tem as mesmas variáveis configuradas.
+- **Gatilho de saída:** quando o Skip permitir editar/remover `.env` da árvore, ou quando as variáveis da plataforma forem a única fonte.
+- **Responsável:** nenhum — depende da plataforma.
 
 ### D03 — Sem CI no GitHub
 
@@ -57,4 +57,14 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 
 ## Paga
 
-_(nada ainda — a primeira entrada paga aparece aqui com a data)_
+### D02 — `.env` versionado em repositório público — PAGA em 2026-12-26
+
+- **O que era:** o `.gitignore` ignorava `.env*` e depois forçava o rastreio com `!.env`. O arquivo com URL e publishable key estava no GitHub público, criado por conveniência de setup na criação do projeto.
+- **O que foi feito:** `.env` removido do rastreamento no GitHub (commit 1d81cf9); `!.env` retirado do `.gitignore`; `.env.example` criado documentando as variáveis, sem valores.
+- **Resta:** a chave antiga continua legível no histórico (commits anteriores). Sem impacto, porque é a `publishable`; se algum dia uma chave secreta entrar, terá de ser rotacionada, não apenas removida.
+
+### D05 — Árvore de rotas duplicada no `App.tsx` — PAGA em 2026-12-26
+
+- **O que era:** os branches `if (session)` e `if (hasCompletedFunnel())` devolviam a mesma árvore de seis rotas, copiada — risco de uma rota nova entrar em um e faltar no outro.
+- **O que foi feito:** as duas cópias viraram uma; `AppRoutes()` é declarado uma vez e usado por `if (session || hasCompletedFunnel())`.
+- **Verificado:** typecheck, lint e build limpos; nenhuma rota alterada, nenhum comportamento novo.
