@@ -19,6 +19,29 @@ import { installPendingOpsReplay } from '@/lib/pending-ops'
 // AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
 
 /**
+ * The app's route tree — declared ONCE for both entry conditions (signed in, or
+ * anonymous with the funnel completed). These used to be two identical copies;
+ * a route added to one could silently be missing from the other. Player and
+ * CheckIn are fixed overlays driven by Coach state (Coach.tsx), not routes:
+ * they render full-screen above everything with their own props. Unknown paths
+ * fall through to NotFound.
+ */
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Coach />} />
+        <Route path="/explore" element={<Explore />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/history/:id" element={<SessionDetail />} />
+      </Route>
+      <Route path="/auth" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  )
+}
+
+/**
  * Session/onboarding gate (Lazy Sign-Up architecture).
  *
  *  - session restoring → neutral loading shell, so nothing flashes;
@@ -51,39 +74,11 @@ function SessionGate() {
     )
   }
 
-  // Signed in → always the app, never the funnel.
-  if (session) {
-    return (
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Coach />} />
-          <Route path="/explore" element={<Explore />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/history/:id" element={<SessionDetail />} />
-        </Route>
-        <Route path="/auth" element={<Navigate to="/" replace />} />
-        {/* Player and CheckIn are fixed overlays driven by Coach state (Coach.tsx),
-            not routes: they render full-screen above everything with their own
-            props. Unknown paths fall through to NotFound. */}
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    )
-  }
-
-  // Anonymous with a completed funnel → the app too (the funnel never repeats).
-  if (hasCompletedFunnel()) {
-    return (
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Coach />} />
-          <Route path="/explore" element={<Explore />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/history/:id" element={<SessionDetail />} />
-        </Route>
-        <Route path="/auth" element={<Navigate to="/" replace />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    )
+  // Signed in, OR anonymous with the funnel already completed → the app.
+  // Both conditions lead to the SAME tree, so it is declared once (AppRoutes);
+  // a route added there can never be missing from the other branch.
+  if (session || hasCompletedFunnel()) {
+    return <AppRoutes />
   }
 
   // Anonymous, no funnel yet: the funnel IS the app. /auth must render the real
