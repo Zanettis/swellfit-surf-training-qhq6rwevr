@@ -28,6 +28,15 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Gatilho de saída:** quando o Skip permitir editar/remover `.env` da árvore, ou quando as variáveis da plataforma forem a única fonte.
 - **Responsável:** nenhum — depende da plataforma.
 
+### D07 — GitHub parado na 0.0.55 (sincronização não acontece)
+
+- **Data:** 2026-12-26
+- **O que foi cortado:** o repositório `Zanettis/swellfit-surf-training-qhq6rwevr` está no commit `83a56b0` (versão 0.0.55). As versões 0.0.56, 0.0.57 e 0.0.58 existem só no Skip: `REGRAS.md`, `DÍVIDA.md`, `vitest.*`, `tests/` e `src/pages/checkin-logic.ts` **não estão no GitHub**, e o `App.tsx` de lá ainda tem as rotas duplicadas.
+- **Por quê:** a sincronização Skip → GitHub não rodou desde 26/11. O espelho é automático e não há ferramenta no MCP que a force.
+- **Risco:** alto. Quem clonar o repositório trabalha com código de 3 versões atrás, e a suíte de testes não existe para ninguém fora do Skip. Pior: os commits feitos direto no GitHub (D02) criaram **divergência** — `main` agora tem três commits sobre `83a56b0` que o Skip não conhece, e o próximo sync pode falhar ou sobrescrever.
+- **Gatilho de saída:** imediato. Conferir a integração GitHub nas configurações do projeto no Skip e forçar a sincronização; se ela não existir mais, decidir se o espelho é mantido ou desligado.
+- **Responsável:** Pedro (acesso às configurações do Skip) e Sistemas (verificar o resultado).
+
 ### D03 — Sem CI no GitHub
 
 - **Data:** 2026-12-26
