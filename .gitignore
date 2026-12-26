@@ -43,8 +43,14 @@ screenshot.png
 .oxlintcache
 
 # Environment variables
-.env*
-!.env
+# Every .env file is ignored. There is no `!.env` exception any more: the file
+# used to be committed for setup convenience, which turned the repository into
+# a place where a real secret could leak unnoticed (D02 in DÍVIDA.md).
+# Copy .env.example to .env locally instead. On Skip, the same variables are
+# configured on the platform and injected at build time.
+.env
+.env.*
+!.env.example
 
 # Linux kernel core dumps (e.g. when oxfmt or pnpm crash)
 core.[0-9]*
