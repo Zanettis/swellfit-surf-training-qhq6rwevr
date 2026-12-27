@@ -39,6 +39,24 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Gatilho de saída:** o Pedro liberar o `package.json` para edição, ou exportar o projeto para rodar fora do Skip.
 - **Responsável:** Pedro (liberar) e Sistemas (ajustar o script e instalar as dependências de teste).
 
+### D08 — Modo legado na adoção de histórico (cliente antigo)
+
+- **Data:** 2026-12-26
+- **O que foi cortado:** a função `claim_anonymous_history` ainda adota as linhas de um aparelho **sem segredo registrado** apenas com o `device_id`. Isso existe para que o aluno que está na 0.0.56 (produção) não perca o histórico pré-conta ao publicar a issue #1.
+- **Por quê:** compatibilidade com o cliente publicado, que não sabe mandar segredo.
+- **Risco:** o furo da issue #1 continua aberto **para aparelho que nunca registrou segredo**. Quem tiver o UUID de um aparelho antigo que nunca fez login depois da correção ainda consegue adotar o histórico dele.
+- **Gatilho de saída:** quando a versão com a correção estiver em produção há tempo suficiente para todo aparelho ativo ter passado por um login (estimativa: 2 semanas após a publicação), fechar o ramo legado e lançar exceção para aparelho sem segredo.
+- **Responsável:** Sistemas, com aprovação do Pedro para publicar.
+
+### D09 — Sem rotação de segredo do aparelho
+
+- **Data:** 2026-12-26
+- **O que foi cortado:** `register_device_secret` usa `ON CONFLICT DO NOTHING`. Um aparelho que já registrou segredo não consegue trocá-lo. Se o `localStorage` for limpo mas o `device_id` sobreviver (restore seletivo, backup parcial), o aparelho perde a capacidade de provar posse do próprio histórico.
+- **Por quê:** a primeira versão da correção precisava de um caminho sem janela de troca, e não havia tempo de desenhar rotação com segurança.
+- **Risco:** baixo no uso normal (limpar o `localStorage` normalmente apaga o `device_id` também). Real no cenário de restore parcial.
+- **Gatilho de saída:** o primeiro relato de aluno que perdeu acesso ao próprio histórico, ou a próxima mudança no fluxo de autenticação.
+- **Responsável:** Sistemas.
+
 ### D06 — `.env` recriado na árvore do Skip
 
 - **Data:** 2026-12-26

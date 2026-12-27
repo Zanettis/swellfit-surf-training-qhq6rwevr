@@ -33,21 +33,61 @@ const KEY_STREAK = 'swellfit:streak'
 const KEY_REPS = 'swellfit:reps'
 const KEY_COACH = 'swellfit:coach-state'
 const KEY_DEVICE = 'swellfit:device-id'
+const KEY_DEVICE_SECRET = 'swellfit:device-secret'
 const KEY_ONBOARDING = 'swellfit:onboarding'
 
 /**
  * Every localStorage key the app writes — sign-out wipes all of them EXCEPT
- * KEY_DEVICE (a browser identifier, not personal data) and KEY_ONBOARDING.
- * Keeping the device id across sign-out is what lets a re-login claim the
+ * KEY_DEVICE, KEY_DEVICE_SECRET and KEY_ONBOARDING. Keeping the device id and
+ * its ownership secret across sign-out is what lets a re-login claim the
  * anonymous history the browser wrote before the account existed.
  */
-const ALL_KEYS = [KEY_SETTINGS, KEY_STREAK, KEY_REPS, KEY_COACH, KEY_DEVICE, KEY_ONBOARDING]
+const ALL_KEYS = [
+  KEY_SETTINGS,
+  KEY_STREAK,
+  KEY_REPS,
+  KEY_COACH,
+  KEY_DEVICE,
+  KEY_DEVICE_SECRET,
+  KEY_ONBOARDING,
+]
 const MAX_REP_LOGS = 400
 const MAX_HISTORY = 200
 
 const todayKey = (): string => new Date().toISOString().slice(0, 10)
 
 // ── Anonymous device id (no login) ───────────────────────────────────────────
+
+/**
+ * Ownership secret of THIS browser (issue #1). The device_id alone is a public
+ * identifier — it travels in every write and is not a secret. This secret never
+ * leaves the browser: the server stores only its sha256 hash
+ * (public.device_claims) and the claim rpc requires it. Generated once, 43
+ * chars of base64url entropy, above the server's 32-char floor.
+ */
+export function getDeviceSecret(): string {
+  try {
+    let secret = localStorage.getItem(KEY_DEVICE_SECRET)
+    if (!secret) {
+      secret = generateSecret()
+      localStorage.setItem(KEY_DEVICE_SECRET, secret)
+    }
+    return secret
+  } catch {
+    // No localStorage (private mode): an ephemeral secret still proves
+    // ownership for this run.
+    return generateSecret()
+  }
+}
+
+/** 32 random bytes as base64url — 43 chars, above the server's 32-char floor. */
+function generateSecret(): string {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
 
 /** Stable per-browser uuid, created on first use and kept in localStorage. */
 export function getDeviceId(): string {
@@ -102,14 +142,41 @@ export async function getCurrentUserId(): Promise<string | null> {
 }
 
 /**
- * Claim history for ONE device id via the SECURITY DEFINER function
- * public.claim_anonymous_history (rpc). Direct UPDATEs on ownerless rows
- * (user_id IS NULL) are refused by RLS since the update policy was hardened
- * to user_id = auth.uid(); the rpc is the only claim path, and only reachable
- * by authenticated users. Resolves the number of claimed rows (0 on error /
- * nothing to claim).
+ * Register THIS browser's ownership secret with the server (issue #1). The
+ * server stores only a sha256 hash; the secret itself never leaves the browser.
+ * Called before the claim. Resolves false when the call failed — the claim is
+ * then skipped, and the next sign-in tries again.
  */
-async function claimDeviceHistory(deviceId: string): Promise<number> {
+async function registerDeviceSecret(): Promise<boolean> {
+  try {
+    const rpc = supabase.rpc as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: { message: string } | null }>
+    const { error } = await rpc('register_device_secret', {
+      p_device_id: getDeviceId(),
+      p_secret: getDeviceSecret(),
+    })
+    if (error) {
+      console.error('[SwellFit] device secret registration failed:', error.message)
+      return false
+    }
+    return true
+  } catch (err) {
+    console.error('[SwellFit] device secret registration threw:', err)
+    return false
+  }
+}
+
+/**
+ * Claim history for ONE device via the SECURITY DEFINER function
+ * public.claim_anonymous_history (rpc). Since issue #1 the rpc requires the
+ * device's ownership secret and REFUSES an adoption whose secret does not
+ * match, so knowing a device_id is no longer enough to take its rows. Direct
+ * UPDATEs on ownerless rows are refused by RLS. Resolves the number of claimed
+ * rows (0 on error, nothing to claim, or a refused proof).
+ */
+async function claimDeviceHistory(deviceId: string, secret: string | null): Promise<number> {
   try {
     // The generated Database types resolve rpc generics to never — cast the
     // call signature (project-wide convention: payload casts, never types.ts).
@@ -119,6 +186,7 @@ async function claimDeviceHistory(deviceId: string): Promise<number> {
     ) => Promise<{ data: unknown; error: { message: string } | null }>
     const { data, error } = await rpc('claim_anonymous_history', {
       p_device_id: deviceId,
+      p_secret: secret,
     })
     if (error) {
       console.error('[SwellFit] history claim failed:', error.message)
@@ -132,45 +200,33 @@ async function claimDeviceHistory(deviceId: string): Promise<number> {
 }
 
 /**
- * Mirror this browser's device id into the signed-in account's metadata
- * (`user_metadata.deviceIds`). The claim path reads BOTH the local id and the
- * account's saved ids, so history is re-adopted even when localStorage was
- * cleared (new browser id) — the account still knows the old device.
- */
-function rememberDeviceIdInAccount(existingIds: string[], deviceId: string): void {
-  // RETIRED (persistence refoundation): user_metadata.deviceIds is no longer
-  // written. The device_id itself survives the sign-out wipe in localStorage,
-  // which is the durable piece — the claim path keeps using it directly.
-}
-
-/**
- * Claim the anonymous history for the signed-in user. Two device ids are
- * tried, in order:
- *   1. THIS browser's id (localStorage — covers the common "trained without an
- *      account, then signed up / signed in on the same browser" path),
- *   2. every device id already saved in the account's metadata — covers a
- *      re-login after localStorage was cleared, where this browser has a NEW
- *      id but the account remembers the old one.
- * The claimed id is kept in the account's metadata for future logins.
+ * Claim the anonymous history for the signed-in user.
+ *
+ * ONLY this browser's own device is claimed, and only with its own secret. The
+ * retired implementation also walked `user_metadata.deviceIds` — but
+ * user_metadata is written by the user, so any account could drop another
+ * person's device_id in there and have the server adopt those rows. That path
+ * is gone (reviewer finding, issue #1): the secret is the proof, and the client
+ * only holds the secret of the browser it is running in.
+ *
  * Resolves the total number of claimed rows (0 when there was nothing to
- * claim, when not signed in or when the call failed).
+ * claim, when not signed in, or when the proof was refused).
  */
 export async function claimAnonymousHistory(): Promise<number> {
   try {
     const { data: userData } = await supabase.auth.getUser()
     const user_id = userData.user?.id
     if (!user_id) return 0
-    const accountIds = (userData.user?.user_metadata?.deviceIds ?? []).filter(
-      (v): v is string => typeof v === 'string',
-    )
-    const localId = getDeviceId()
-    // Current browser first, then the ids the account already knows (skip the
-    // local one so it isn't claimed twice).
-    const toClaim = [localId, ...accountIds.filter((id) => id !== localId)]
-    let claimed = 0
-    for (const id of toClaim) claimed += await claimDeviceHistory(id)
-    rememberDeviceIdInAccount(accountIds, localId)
-    return claimed
+
+    // Register this browser's ownership secret before claiming (issue #1).
+    // Idempotent: the server keeps the first hash and ignores re-registration.
+    const registered = await registerDeviceSecret()
+    if (!registered) {
+      console.warn('[SwellFit] history claim skipped: secret not registered')
+      return 0
+    }
+
+    return await claimDeviceHistory(getDeviceId(), getDeviceSecret())
   } catch (err) {
     console.error('[SwellFit] history claim threw:', err)
     return 0
@@ -189,13 +245,13 @@ export async function claimAnonymousHistory(): Promise<number> {
  */
 export function wipeLocalUserState(): void {
   try {
-    // KEY_DEVICE survives the wipe: it identifies THIS BROWSER, not the user —
-    // keeping it is what lets any future sign-in here claim the anonymous rows
-    // the browser wrote while nobody was logged in. For the shared-browser
-    // scenario the account's saved deviceIds (user_metadata) carry the history
-    // re-claim instead — the wiped keys here are exactly the personal ones.
+    // KEY_DEVICE and KEY_DEVICE_SECRET survive the wipe: they identify THIS
+    // BROWSER, not the user — keeping both is what lets a future sign-in here
+    // claim the anonymous rows this browser wrote while nobody was logged in.
+    // Dropping the secret would make those rows unclaimable forever (issue #1).
     for (const key of ALL_KEYS)
-      if (key !== KEY_ONBOARDING && key !== KEY_DEVICE) localStorage.removeItem(key)
+      if (key !== KEY_ONBOARDING && key !== KEY_DEVICE && key !== KEY_DEVICE_SECRET)
+        localStorage.removeItem(key)
   } catch {
     /* no localStorage — nothing to wipe */
   }
@@ -405,6 +461,9 @@ export function recordRepLog(entry: {
  * (still restoring, transient getSession failure), the write is refused and
  * the caller queues the op — replayPendingOps resolves the user at replay
  * time and never orphans a row.
+ *
+ * device_verified is NOT written by the client: a BEFORE INSERT trigger sets
+ * it from public.device_claims, so the flag cannot be claimed falsely (R4).
  */
 async function sendRepLog(entry: RepLogEntry): Promise<boolean> {
   try {
@@ -446,6 +505,7 @@ export function applyCloudRepHistory(_raw: unknown): void {
   // RETIRED (persistence refoundation): the metadata mirror is gone — rep
   // history hydrates from the rep_logs TABLE via hydrateServerRepLogs().
 }
+
 // ── Coach state (the weekly cycle's brain) ───────────────────────────────────
 // Key `swellfit:coach-state`. Mirrored to Supabase through workout_history —
 // the history rows ARE the durable record; CoachState is the fast local copy.
@@ -581,6 +641,9 @@ export interface WorkoutHistoryEntry {
  * names itself instead of looking like a lost workout. Every row carries the
  * signed-in user's id (RLS enforces user_id = auth.uid()); device_id stays as
  * source metadata.
+ *
+ * device_verified is NOT sent: a BEFORE INSERT trigger derives it from
+ * public.device_claims, so the client cannot claim it (R4, issue #1).
  */
 async function insertHistoryRow(entry: WorkoutHistoryEntry): Promise<boolean> {
   try {
@@ -620,6 +683,7 @@ async function insertHistoryRow(entry: WorkoutHistoryEntry): Promise<boolean> {
  * never the anonymous device's rows or another user's. Rows carry the DB `id`
  * (uuid) — the session-detail screen keys on it.
  */
+
 export async function loadWorkoutHistory(limit = 50): Promise<WorkoutHistoryEntry[]> {
   try {
     const user_id = await getCurrentUserId()
