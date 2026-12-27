@@ -15,9 +15,9 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 ### D01 — Produção atrás do preview
 
 - **Data:** 2026-12-26 (detectada; origem em 2026-11-30)
-- **O que foi cortado:** produção segue em `f515892` (0.0.56) enquanto o preview está em `8ed0ac0` (0.0.59). As correções de D02 e D05 não estão no ar.
+- **O que foi cortado:** produção segue em `f515892` (0.0.56) enquanto o preview está em `e0c7a8c` (0.0.63). As correções de D02 e D05 e a da issue #1 não estão no ar.
 - **Por quê:** a publicação nunca virou um passo explícito do fluxo; o build de preview passou a ser tratado como "entregue".
-- **Risco:** o aluno usa uma versão mais antiga do que a testada. Corrigir bug no preview não corrige nada para quem treina.
+- **Risco:** o aluno usa uma versão mais antiga do que a testada — e a issue #1 continua explorável em produção, porque o app publicado não registra o segredo do aparelho.
 - **Gatilho de saída:** uma aprovação explícita do Pedro para publicar.
 - **Responsável:** Sistemas (construtor), com aprovação do Pedro.
 
@@ -39,24 +39,6 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Gatilho de saída:** o Pedro liberar o `package.json` para edição, ou exportar o projeto para rodar fora do Skip.
 - **Responsável:** Pedro (liberar) e Sistemas (ajustar o script e instalar as dependências de teste).
 
-### D08 — Modo legado na adoção de histórico (cliente antigo)
-
-- **Data:** 2026-12-26
-- **O que foi cortado:** a função `claim_anonymous_history` ainda adota as linhas de um aparelho **sem segredo registrado** apenas com o `device_id`. Isso existe para que o aluno que está na 0.0.56 (produção) não perca o histórico pré-conta ao publicar a issue #1.
-- **Por quê:** compatibilidade com o cliente publicado, que não sabe mandar segredo.
-- **Risco:** o furo da issue #1 continua aberto **para aparelho que nunca registrou segredo**. Quem tiver o UUID de um aparelho antigo que nunca fez login depois da correção ainda consegue adotar o histórico dele.
-- **Gatilho de saída:** quando a versão com a correção estiver em produção há tempo suficiente para todo aparelho ativo ter passado por um login (estimativa: 2 semanas após a publicação), fechar o ramo legado e lançar exceção para aparelho sem segredo.
-- **Responsável:** Sistemas, com aprovação do Pedro para publicar.
-
-### D09 — Sem rotação de segredo do aparelho
-
-- **Data:** 2026-12-26
-- **O que foi cortado:** `register_device_secret` usa `ON CONFLICT DO NOTHING`. Um aparelho que já registrou segredo não consegue trocá-lo. Se o `localStorage` for limpo mas o `device_id` sobreviver (restore seletivo, backup parcial), o aparelho perde a capacidade de provar posse do próprio histórico.
-- **Por quê:** a primeira versão da correção precisava de um caminho sem janela de troca, e não havia tempo de desenhar rotação com segurança.
-- **Risco:** baixo no uso normal (limpar o `localStorage` normalmente apaga o `device_id` também). Real no cenário de restore parcial.
-- **Gatilho de saída:** o primeiro relato de aluno que perdeu acesso ao próprio histórico, ou a próxima mudança no fluxo de autenticação.
-- **Responsável:** Sistemas.
-
 ### D06 — `.env` recriado na árvore do Skip
 
 - **Data:** 2026-12-26
@@ -65,6 +47,15 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Risco:** baixo — o arquivo não vai mais para o repositório, que era o risco real. Ele sobrevive apenas dentro do Skip, que já tem as mesmas variáveis configuradas.
 - **Gatilho de saída:** quando o Skip permitir editar/remover `.env` da árvore, ou quando as variáveis da plataforma forem a única fonte.
 - **Responsável:** nenhum — depende da plataforma.
+
+### D09 — Sem rotação de segredo do aparelho
+
+- **Data:** 2026-12-26
+- **O que foi cortado:** `register_device_secret` usa `ON CONFLICT DO NOTHING`. Um aparelho que já registrou segredo não consegue trocá-lo. Se o `localStorage` for limpo mas o `device_id` sobreviver (restore seletivo de backup, backup parcial de navegador), o aparelho perde a capacidade de provar posse do próprio histórico e não consegue mais adotá-lo.
+- **Por quê:** a primeira versão da correção precisava de um caminho sem janela de troca, e não havia tempo de desenhar rotação com segurança.
+- **Risco:** baixo no uso normal (limpar o `localStorage` normalmente apaga o `device_id` também, e aí o aparelho é novo). Real no cenário de restore parcial.
+- **Gatilho de saída:** o primeiro relato de aluno que perdeu acesso ao próprio histórico, ou a próxima mudança no fluxo de autenticação.
+- **Responsável:** Sistemas.
 
 ---
 
@@ -86,5 +77,12 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 
 - **O que era:** o repositório estava em `83a56b0` (0.0.55) desde 26/11. As versões 0.0.56 a 0.0.59 existiam só no Skip, e os commits feitos direto no GitHub (D02) tinham criado divergência sobre aquela base — risco de o próximo sync falhar ou sobrescrever.
 - **O que foi feito:** o Pedro rodou a sincronização no Skip. O resultado foi um merge do commit local (`1d81cf9`) para o `main`, preservando os dois históricos. Nada foi sobrescrito.
-- **Verificado:** clonando o repositório do zero — `REGRAS.md`, `DÍVIDA.md`, `vitest.config.ts`, `vitest.setup.ts`, os 3 arquivos em `tests/` e `src/pages/checkin-logic.ts` estão presentes; o `.env` não está rastreado; o `App.tsx` já tem `AppRoutes()`; **os 68 testes passam a partir do clone**; typecheck e build limpos.
+- **Verificado:** clonando o repositório do zero — a fundação está presente, o `.env` não está rastreado, o `App.tsx` já tem `AppRoutes()` e **os 68 testes passam a partir do clone**.
 - **Aprendizado:** a sincronização do Skip existe, reconcilia divergência por merge e não precisa ser desligada nem recriada. Basta rodá-la quando a cópia envelhecer — e conferir depois, porque o relógio dela não é automático.
+
+### D08 — Modo legado na adoção de histórico — PAGA em 2026-12-26
+
+- **O que era:** a primeira versão da correção da issue #1 ainda adotava as linhas de um aparelho **sem segredo registrado** só com o `device_id`, para o cliente 0.0.56 não perder o histórico pré-conta. O Revisor apontou que isso mantinha a issue #1 aberta: o caminho sem prova continuava valendo para qualquer aparelho novo.
+- **Por que foi fechada:** medido antes de fechar — **0 linhas órfãs** em `workout_history` e em `rep_logs`, **0 segredos registrados**, 15 treinos e 9 séries todos com dono, 4 contas. Não existia dado a proteger, então o ramo não tinha razão de existir.
+- **O que foi feito:** `claim_anonymous_history` agora lança exceção quando o aparelho não tem segredo registrado. Sem exceção, sem modo legado.
+- **Verificado:** no schema isolado — aparelho sem segredo registrado é recusado e as linhas continuam órfãs (cenários 3 e 4).
