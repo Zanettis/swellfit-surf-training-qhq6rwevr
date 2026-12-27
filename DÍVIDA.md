@@ -48,15 +48,6 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Gatilho de saída:** o primeiro relato de aluno que perdeu acesso ao próprio histórico, ou a próxima mudança no fluxo de autenticação.
 - **Responsável:** Sistemas.
 
-### D10 — Migrations da issue #1 fora do repositório
-
-- **Data:** 2026-12-26 (descoberta ao publicar a 0.0.64)
-- **O que foi cortado:** as migrations `issue1_device_ownership_proof` e `issue1_close_legacy_and_db_enforced_flag` — a tabela `device_claims`, as funções, os triggers e a coluna `device_verified` — foram aplicadas **direto no banco** (preview e produção usam o mesmo projeto Supabase), mas **não existem em `supabase/migrations/`**. O repositório mostra só as 7 migrations antigas.
-- **Por quê:** eu precisava fechar a issue #1 e apliquei pelo caminho que o banco aceitava na hora, em vez de escrever o arquivo primeiro. Atalho meu, não da plataforma.
-- **Risco:** **alto.** Um ambiente limpo — clone do repositório, outro projeto Supabase, restore de backup — recria o banco **sem** `device_claims` nem os triggers, e o app quebra na adoção de histórico (`register_device_secret` não existe). Pior: `device_verified` volta a não existir, e a correção da issue #1 desaparece em silêncio. Ninguém percebe até um aluno criar conta.
-- **Gatilho de saída:** imediato — escrever as duas migrations como arquivos SQL no repositório e conferir que reproduzem exatamente o que foi aplicado.
-- **Responsável:** Sistemas.
-
 ---
 
 ## Paga
@@ -65,7 +56,7 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 
 - **O que era:** produção servia `f515892` (0.0.56) enquanto o preview já estava na 0.0.63. As correções de D02, D05 e da issue #1 não estavam no ar.
 - **Por quê:** a publicação nunca virou um passo explícito do fluxo; o build de preview passou a ser tratado como "entregue".
-- **O que foi feito:** Pedro aprovou a publicação e a **0.0.64** (`4d0304f`) foi ao ar.
+- **O que foi feito:** o Pedro aprovou a publicação e a **0.0.64** (`4d0304f`) foi ao ar.
 - **Verificado:** `lastPublishedRef` = `4d0304f`. Dados intactos depois da publicação: 15 treinos, 9 séries, 2 estados, 4 contas, 0 linhas órfãs.
 
 ### D02 — `.env` versionado em repositório público — PAGA em 2026-12-26
@@ -93,3 +84,12 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 - **Por que foi fechada:** medido antes de fechar — **0 linhas órfãs** em `workout_history` e em `rep_logs`, **0 segredos registrados**, 15 treinos e 9 séries todos com dono, 4 contas. Não existia dado a proteger, então o ramo não tinha razão de existir.
 - **O que foi feito:** `claim_anonymous_history` agora lança exceção quando o aparelho não tem segredo registrado. Sem exceção, sem modo legado.
 - **Verificado:** no schema isolado — aparelho sem segredo registrado é recusado e as linhas continuam órfãs (cenários 3 e 4).
+
+### D10 — Migrations da issue #1 fora do repositório — PAGA em 2026-12-26
+
+- **O que era:** a tabela `device_claims`, as funções, os triggers e a coluna `device_verified` foram aplicados **direto no banco durante a correção da issue #1**, sem existir em `supabase/migrations/`. O repositório mostrava só as 7 migrations antigas.
+- **Por quê:** eu apliquei pelo caminho que o banco aceitava na hora, em vez de escrever o arquivo primeiro. Atalho meu, não da plataforma.
+- **Risco (por que era grave):** um ambiente limpo — clone do repositório, outro projeto Supabase, restore de backup — recriaria o banco **sem** `device_claims` nem os triggers. O app quebraria na adoção de histórico, e a correção da issue #1 desapareceria em silêncio.
+- **O que foi feito:** `supabase/migrations/20261226220000_issue1_device_ownership_proof.sql` escrito a partir da definição real das funções lida do banco (`pg_get_functiondef`), não de memória.
+- **Verificado:** a migration foi executada **do zero num schema vazio** — tabela, coluna, funções, 2 triggers, 2 checks e o guarda de sessão funcionando. Conferido contra o banco real: 4 colunas em `device_claims`, 2 colunas `device_verified`, 2 triggers, 2 constraints, RLS ligada com 0 policies, 1 única versão de `claim_anonymous_history`.
+- **Resta:** a segunda migration (a que fechou o modo legado) foi consolidada nesta — o arquivo já nasce sem modo legado, que é o estado final correto.
