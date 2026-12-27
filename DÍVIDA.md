@@ -12,15 +12,6 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 
 ## Aberta
 
-### D01 — Produção atrás do preview
-
-- **Data:** 2026-12-26 (detectada; origem em 2026-11-30)
-- **O que foi cortado:** produção segue em `f515892` (0.0.56) enquanto o preview está em `e0c7a8c` (0.0.63). As correções de D02 e D05 e a da issue #1 não estão no ar.
-- **Por quê:** a publicação nunca virou um passo explícito do fluxo; o build de preview passou a ser tratado como "entregue".
-- **Risco:** o aluno usa uma versão mais antiga do que a testada — e a issue #1 continua explorável em produção, porque o app publicado não registra o segredo do aparelho.
-- **Gatilho de saída:** uma aprovação explícita do Pedro para publicar.
-- **Responsável:** Sistemas (construtor), com aprovação do Pedro.
-
 ### D03 — Sem CI no GitHub
 
 - **Data:** 2026-12-26
@@ -51,15 +42,31 @@ Uma entrada por atalho, com data, o que foi cortado, o motivo real (prazo, falta
 ### D09 — Sem rotação de segredo do aparelho
 
 - **Data:** 2026-12-26
-- **O que foi cortado:** `register_device_secret` usa `ON CONFLICT DO NOTHING`. Um aparelho que já registrou segredo não consegue trocá-lo. Se o `localStorage` for limpo mas o `device_id` sobreviver (restore seletivo de backup, backup parcial de navegador), o aparelho perde a capacidade de provar posse do próprio histórico e não consegue mais adotá-lo.
+- **O que foi cortado:** `register_device_secret` usa `ON CONFLICT DO NOTHING`. Um aparelho que já registrou segredo não consegue trocá-lo. Se o `localStorage` for limpo mas o `device_id` sobreviver (restore seletivo de backup de navegador), o aparelho perde a capacidade de provar posse do próprio histórico.
 - **Por quê:** a primeira versão da correção precisava de um caminho sem janela de troca, e não havia tempo de desenhar rotação com segurança.
 - **Risco:** baixo no uso normal (limpar o `localStorage` normalmente apaga o `device_id` também, e aí o aparelho é novo). Real no cenário de restore parcial.
 - **Gatilho de saída:** o primeiro relato de aluno que perdeu acesso ao próprio histórico, ou a próxima mudança no fluxo de autenticação.
 - **Responsável:** Sistemas.
 
+### D10 — Migrations da issue #1 fora do repositório
+
+- **Data:** 2026-12-26 (descoberta ao publicar a 0.0.64)
+- **O que foi cortado:** as migrations `issue1_device_ownership_proof` e `issue1_close_legacy_and_db_enforced_flag` — a tabela `device_claims`, as funções, os triggers e a coluna `device_verified` — foram aplicadas **direto no banco** (preview e produção usam o mesmo projeto Supabase), mas **não existem em `supabase/migrations/`**. O repositório mostra só as 7 migrations antigas.
+- **Por quê:** eu precisava fechar a issue #1 e apliquei pelo caminho que o banco aceitava na hora, em vez de escrever o arquivo primeiro. Atalho meu, não da plataforma.
+- **Risco:** **alto.** Um ambiente limpo — clone do repositório, outro projeto Supabase, restore de backup — recria o banco **sem** `device_claims` nem os triggers, e o app quebra na adoção de histórico (`register_device_secret` não existe). Pior: `device_verified` volta a não existir, e a correção da issue #1 desaparece em silêncio. Ninguém percebe até um aluno criar conta.
+- **Gatilho de saída:** imediato — escrever as duas migrations como arquivos SQL no repositório e conferir que reproduzem exatamente o que foi aplicado.
+- **Responsável:** Sistemas.
+
 ---
 
 ## Paga
+
+### D01 — Produção atrás do preview — PAGA em 2026-12-26
+
+- **O que era:** produção servia `f515892` (0.0.56) enquanto o preview já estava na 0.0.63. As correções de D02, D05 e da issue #1 não estavam no ar.
+- **Por quê:** a publicação nunca virou um passo explícito do fluxo; o build de preview passou a ser tratado como "entregue".
+- **O que foi feito:** Pedro aprovou a publicação e a **0.0.64** (`4d0304f`) foi ao ar.
+- **Verificado:** `lastPublishedRef` = `4d0304f`. Dados intactos depois da publicação: 15 treinos, 9 séries, 2 estados, 4 contas, 0 linhas órfãs.
 
 ### D02 — `.env` versionado em repositório público — PAGA em 2026-12-26
 
